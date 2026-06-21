@@ -36,7 +36,9 @@ export type ChatMessage = {
 }
 
 export type TimelineEvent = {
-  date: string
+  tag: string
+  name: string
+  date: string // ISO 8601: YYYY-MM-DD or YYYY-MM
   page: number | null
   document_id: number
   filename: string

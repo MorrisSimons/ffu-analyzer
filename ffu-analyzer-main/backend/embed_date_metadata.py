@@ -113,18 +113,34 @@ _VISION_PROMPT = (
     "förfrågningsunderlag (FFU) och bygghandlingar. Läs varje sidbild noggrant — "
     "inklusive titelfält, stämplar, tabeller och handskrivna noteringar — och "
     "extrahera VIKTIGA projektdatum som strukturerad data.\n\n"
-    "Varje datum klassificeras med EXAKT en av dessa taggar:\n"
-    "- \"Beslut\": beslut, tilldelning, godkännande, avtalstecknande\n"
-    "- \"Deadline\": sista dag, deadline, färdigställande, slutbesiktning\n"
-    "- \"Start\": byggstart, entreprenadstart, etablering, uppstart\n"
-    "- \"Utredning\": utredning, fältarbete, inventering, garantitid\n"
-    "- \"Anbud\": anbudstid, anbudsinlämning, sista anbudsdag\n"
-    "- \"Övrigt\": viktigt datum som inte passar ovan\n\n"
+    "Klassificera varje datum med EXAKT en av dessa taggar. Välj ALLTID den mest "
+    "specifika kategorin — undvik 'Övrigt':\n"
+    "- \"Beslut\": beslut, tilldelning, godkännande, avtalstecknande, dispens\n"
+    "- \"Deadline\": sista dag, deadline, färdigställande, slutbesiktning, vite\n"
+    "- \"Start\": byggstart, entreprenadstart, etablering, uppstart, arbetsstart\n"
+    "- \"Utredning\": utredning, fältarbete, inventering, provtagning, mätning, garantitid\n"
+    "- \"Anbud\": anbudstid, anbudsinlämning, sista anbudsdag, frågor under anbudstid\n"
+    "- \"Övrigt\": ENDAST ett viktigt projektdatum som omöjligt passar de fem ovan\n\n"
     "Regler:\n"
-    "- 'name': kort beskrivning UTAN själva datumet, t.ex. \"Anbud senast\", "
-    "\"Byggstart\", \"Slutbesiktning\". Max 6 ord.\n"
+    "- 'name': en BESKRIVANDE text om VAD datumet avser, t.ex. \"Sista anbudsdag\", "
+    "\"Byggstart\", \"Slutbesiktning\", \"Garantitid slut\". Max 6 ord.\n"
+    "- ANVÄND ALDRIG datumet, ett årtal eller en siffra som 'name'. "
+    "Om du inte kan beskriva vad datumet betyder med ord — HOPPA ÖVER det.\n"
+    "- Var SELEKTIV: ta bara med datum som är riktiga projekthändelser eller "
+    "tidsfrister. Ta INTE med vardagliga tabelldatum, referensår eller datum utan "
+    "tydlig betydelse. Hellre få säkra datum än många osäkra.\n"
+    "- Prioritera kontrakts- och projektmilstolpar: anbud, beslut, byggstart, "
+    "färdigställande, besiktning, garanti.\n"
+    "- Lista INTE varje enskild upprepad mätning eller avläsning för sig. "
+    "Sammanfatta sådana till EN post (t.ex. \"Grundvattenmätningar\"), eller ta "
+    "bara med start- och slutdatum.\n"
     "- 'date': det faktiska datumet i ISO-format YYYY-MM-DD (eller YYYY-MM om dag saknas).\n"
-    "- Hitta inte på datum. Ta bara med datum som faktiskt syns på sidan.\n"
+    "- Hitta inte på datum. Ta bara med RIKTIGA kalenderdatum (en dag och/eller "
+    "månad tillsammans med ett årtal) som faktiskt syns på sidan.\n"
+    "- KRITISKT: Dokument-, ritnings- och artikelnummer är INTE datum. T.ex. "
+    "\"M-10.2-2001\", \"Z-51.1-2014\", \"4021-FA-42.6-01252\", \"M-16.1-2001\" — de "
+    "avslutande siffrorna är löpnummer, INTE årtal. Ignorera dem helt.\n"
+    "- Förväxla aldrig mängder, koder, sidnummer, belopp eller måttangivelser med datum.\n"
     "- Ignorera revideringsdatum och ritningsdatum i titelfält som inte är projektmilstolpar.\n"
     "- 'page': sidnumret från [SIDA N]-etiketten som hör till bilden där datumet syns.\n"
     "- 'document_date': dokumentets egna daterings-/dokumentdatum i ISO-format om det "
@@ -208,7 +224,9 @@ def normalize(raw: dict) -> tuple[str | None, list[dict]]:
         if not iso:
             continue
         name = re.sub(r"\s+", " ", str(ev.get("name") or "").strip())[:60]
-        if not name:
+        # Reject junk names that are just the date or a number echoed back —
+        # require at least a few real letters of description.
+        if len(re.sub(r"[^A-Za-zÅÄÖåäö]", "", name)) < 3:
             continue
         tag = ev.get("tag") if ev.get("tag") in TAGS else "Övrigt"
         page = ev.get("page")

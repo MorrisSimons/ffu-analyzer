@@ -87,22 +87,6 @@ def init_db() -> None:
             content_rowid='id',
             tokenize="unicode61 remove_diacritics 0"
         );
-
-        -- Extracted project dates for the Timeline view. Populated lazily by the
-        -- /timeline endpoint (one LLM pass per document, then cached here).
-        CREATE TABLE IF NOT EXISTS timeline_events (
-            id INTEGER PRIMARY KEY,
-            document_id INTEGER NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
-            page INTEGER,
-            date_text TEXT NOT NULL
-        );
-        CREATE INDEX IF NOT EXISTS timeline_events_doc_idx ON timeline_events(document_id);
-
-        -- Marker table so we don't re-run extraction for documents that
-        -- legitimately contain zero project dates.
-        CREATE TABLE IF NOT EXISTS timeline_extracted (
-            document_id INTEGER PRIMARY KEY REFERENCES documents(id) ON DELETE CASCADE
-        );
         """
     )
     rebuild_fts()
@@ -335,8 +319,6 @@ def write_index(
     try:
         if replace:
             db.execute("DELETE FROM chunks")
-            db.execute("DELETE FROM timeline_events")
-            db.execute("DELETE FROM timeline_extracted")
             db.execute("DELETE FROM documents")
         else:
             for filename, _ in docs_meta:
@@ -345,8 +327,6 @@ def write_index(
                 ).fetchone()
                 if row:
                     db.execute("DELETE FROM chunks WHERE document_id = ?", (row["id"],))
-                    db.execute("DELETE FROM timeline_events WHERE document_id = ?", (row["id"],))
-                    db.execute("DELETE FROM timeline_extracted WHERE document_id = ?", (row["id"],))
                     db.execute("DELETE FROM documents WHERE id = ?", (row["id"],))
 
         doc_ids: list[int] = []
@@ -728,28 +708,10 @@ def _span_in_page(span: str, page_text: str) -> bool:
 
 _highlight_cache: dict[str, tuple[list[str], float]] = {}
 HIGHLIGHT_CACHE_TTL = 3600
-
-STOP_WORDS = {
-    "som", "och", "för", "ska", "vid", "det", "den", "med", "till", "från",
-    "eller", "alla", "vara", "inte", "efter", "innan", "under", "the", "and",
-    "for", "that", "with", "måste", "skall",
-}
-
-
-def _sig_words(text: str) -> set[str]:
-    text = _normalize_for_match(text)
-    return {
-        w for w in text.split()
-        if len(w) >= 5 and w not in STOP_WORDS
-    }
-
-
-def _word_overlap(a: str, b: str) -> float:
-    words_a = _sig_words(a)
-    if not words_a:
-        return 0.0
-    words_b = _sig_words(b)
-    return sum(1 for w in words_a if w in words_b) / len(words_a)
+# Min cosine similarity (text-embedding-3-small) for the fallback to trust a
+# page sentence as supporting the cited claim. Below this we highlight nothing
+# rather than risk pointing at unrelated text.
+HIGHLIGHT_FALLBACK_MIN_SIM = float(os.environ.get("HIGHLIGHT_FALLBACK_MIN_SIM", "0.55"))
 
 
 def _sentences(text: str) -> list[str]:
@@ -794,13 +756,29 @@ def _snap_to_corpus(span: str, corpus: str) -> str | None:
 
 
 def _fallback_sentence(page_text: str, context: str) -> list[str]:
-    if not context.strip() or not page_text.strip():
+    """Pick the page sentence most semantically similar to the cited claim.
+
+    Runs only when the model's verbatim spans fail to snap to the page. Embeds
+    the claim and candidate sentences in one batched call and ranks by cosine
+    similarity, so paraphrases match without a hand-tuned stop-word list.
+    """
+    context = context.strip()
+    if not context or not page_text.strip():
         return []
-    scored = [(s, _word_overlap(context, s)) for s in _sentences(page_text)]
-    scored.sort(key=lambda item: item[1], reverse=True)
-    if not scored or scored[0][1] < 0.55:
+    sentences = _sentences(page_text)
+    if not sentences:
         return []
-    return [scored[0][0]]
+    try:
+        vectors = embed_batch([context, *sentences])
+    except Exception as e:
+        logger.warning(f"Highlight fallback embedding failed: {e}")
+        return []
+    # Vectors are L2-normalized, so the dot product is cosine similarity.
+    scores = vectors[1:] @ vectors[0]
+    best = int(np.argmax(scores))
+    if scores[best] < HIGHLIGHT_FALLBACK_MIN_SIM:
+        return []
+    return [sentences[best]]
 
 
 def _highlight_cache_key(
@@ -953,168 +931,68 @@ def chat_stream(body: dict):
 
 # --- Timeline -----------------------------------------------------------------
 
-# Calendar dates we can actually place on a timeline: ISO, dotted/slashed, or a
-# Swedish month + year. Used to pre-filter chunks before the (paid) LLM pass.
-_DATE_RE = re.compile(
-    r"\d{4}-\d{1,2}-\d{1,2}|"
-    r"\d{1,2}[./]\d{1,2}[./]\d{4}|"
-    r"(?:januari|februari|mars|april|maj|juni|juli|augusti|september|oktober|"
-    r"november|december)\s+\d{4}",
-    re.IGNORECASE,
-)
+# The vision tagger (backend/embed_date_metadata.py) reads every page image and
+# writes the important dates into each PDF's metadata. The tagged copies live in
+# ``data_tagged/``; /timeline just collects what was embedded.
+tagged_dir = Path(__file__).with_name("data_tagged")
 
-_TIMELINE_SYSTEM_PROMPT = (
-    "Du är en byggadministratör som läser svenska förfrågningsunderlag (FFU). "
-    "Din uppgift är att extrahera VIKTIGA projektdatum och tidsfrister ur texten.\n\n"
-    "Ta endast med datum som påverkar projektet konkret:\n"
-    "- Sista anbudsdag och anbudstider\n"
-    "- Byggstart, färdigställande och slutbesiktning\n"
-    "- Beslut, tilldelning och avtalstecknande\n"
-    "- Garantitider med faktiskt datum\n"
-    "- Milstolpar, etablering och samordningstidpunkter\n\n"
-    "Ignorera ointressanta datum: revideringsdatum, ritningsdatum, "
-    "dokumentdatum, versionsdatum och rena referensdatum.\n\n"
-    "Regler:\n"
-    "- Skriv ut det faktiska datumet med kort kontext, t.ex. "
-    "\"Anbud senast 2025-06-15\" eller \"Byggstart mars 2026\".\n"
-    "- Hitta inte på datum. Ta bara med datum som faktiskt står i texten.\n"
-    "- Texten innehåller [SIDA N]-markeringar. Sätt 'page' till det N som står "
-    "NÄRMAST FÖRE datumet. Gissa aldrig sidnummer.\n"
-    "- Max 12 ord per tagg.\n"
-    "- Svara ENBART med giltig JSON i formatet "
-    '{"events": [{"date": "...", "page": N}, ...]}'
-)
-
-# Cap the text sent to the model per document (date-bearing chunks only).
-_TIMELINE_CHAR_BUDGET = 14_000
-
-
-def _llm_extract_dates(text: str) -> list[dict]:
-    """Single LLM pass returning [{"date": str, "page": int | None}]."""
-    try:
-        resp = client.chat.completions.create(
-            model=HIGHLIGHT_MODEL,
-            messages=[
-                {"role": "system", "content": _TIMELINE_SYSTEM_PROMPT},
-                {"role": "user", "content": text},
-            ],
-            response_format={"type": "json_object"},
-            temperature=0,
-        )
-        raw = json.loads(resp.choices[0].message.content or "{}")
-    except Exception as e:
-        logger.warning(f"Timeline extraction failed: {e}")
-        return []
-
-    events: list[dict] = []
-    for ev in raw.get("events", []):
-        if not isinstance(ev, dict):
-            continue
-        date = (ev.get("date") or "").strip()
-        if not date:
-            continue
-        page = ev.get("page")
-        try:
-            page = int(page) if page is not None else None
-        except (TypeError, ValueError):
-            page = None
-        events.append({"date": date, "page": page})
-    return events
-
-
-def extract_timeline_for_document(doc_id: int) -> None:
-    """Extract and persist project dates for one document (idempotent per doc).
-
-    Only chunks that actually contain a calendar date are sent to the model, each
-    prefixed with its true ``[SIDA N]`` page marker so the model can attribute the
-    right page. Always writes a marker row so zero-date documents aren't re-run.
-    """
-    rows = db.execute(
-        "SELECT page, content FROM chunks WHERE document_id = ? ORDER BY page, chunk_index",
-        (doc_id,),
-    ).fetchall()
-
-    parts: list[str] = []
-    total = 0
-    for r in rows:
-        if not _DATE_RE.search(r["content"]):
-            continue
-        piece = f"[SIDA {r['page']}]\n{r['content']}"
-        parts.append(piece)
-        total += len(piece)
-        if total >= _TIMELINE_CHAR_BUDGET:
-            break
-
-    events = _llm_extract_dates("\n\n".join(parts)) if parts else []
-    try:
-        for ev in events:
-            db.execute(
-                "INSERT INTO timeline_events(document_id, page, date_text) VALUES(?,?,?)",
-                (doc_id, ev["page"], ev["date"]),
-            )
-        db.execute(
-            "INSERT OR IGNORE INTO timeline_extracted(document_id) VALUES(?)", (doc_id,)
-        )
-        db.commit()
-    except Exception:
-        db.rollback()
-        raise
-
-
-# Drop document-level metadata dates and entries with no real calendar date.
-_TL_SKIP = re.compile(
-    r"^(datum|rev\.?\s*datum|ritningsdatum|dokumentdatum|version\b|rev\.?\s*[a-z0-9])",
-    re.IGNORECASE,
-)
-_TL_BARE_DATE = re.compile(r"^\d{4}-\d{1,2}-\d{1,2}$")
-
+_VALID_TAGS = {"Beslut", "Deadline", "Start", "Utredning", "Anbud", "Övrigt"}
 
 @app.get("/timeline")
 def get_timeline():
-    """Return important project dates across all documents, newest extraction cached.
+    """Return important project dates, read from each PDF's embedded metadata.
 
-    Documents are processed lazily on first request: any document without a
-    ``timeline_extracted`` marker gets one LLM extraction pass, after which this
-    endpoint is just cheap SELECTs. Response shape is one event per row:
-    ``{date, page, document_id, filename}`` — the frontend parses/sorts/groups.
+    The vision tagger (``backend/embed_date_metadata.py``) stores dates in the
+    ``/FFU_ImportantDates`` key of the tagged PDFs in ``data_tagged/``. This
+    endpoint just collects them across all known documents — no extraction at
+    request time. Each event is ``{tag, name, date, page, document_id, filename}``
+    with an ISO ``date``; the frontend sorts and groups them.
     """
-    pending = db.execute(
-        "SELECT d.id FROM documents d "
-        "LEFT JOIN timeline_extracted t ON t.document_id = d.id "
-        "WHERE t.document_id IS NULL"
-    ).fetchall()
-    for r in pending:
-        try:
-            extract_timeline_for_document(r["id"])
-        except Exception as e:
-            logger.warning(f"Timeline extraction failed for document {r['id']}: {e}")
+    from pypdf import PdfReader
 
-    rows = db.execute(
-        "SELECT e.date_text, e.page, d.id, d.filename "
-        "FROM timeline_events e JOIN documents d ON d.id = e.document_id "
-        "ORDER BY e.date_text"
-    ).fetchall()
-
+    rows = db.execute("SELECT id, filename FROM documents ORDER BY filename").fetchall()
     events: list[dict] = []
-    seen: set[tuple[str, int]] = set()
-    for r in rows:
-        label = (r["date_text"] or "").strip()
-        if not label or _TL_SKIP.search(label) or _TL_BARE_DATE.match(label):
+    # The same date often appears in several documents (e.g. geotechnical readings
+    # repeated in the PM and the mängdbeskrivning); show each once.
+    seen: set[tuple[str, str]] = set()
+    for doc_id, filename in ((r["id"], r["filename"]) for r in rows):
+        pdf_path = tagged_dir / filename
+        if not pdf_path.exists():
             continue
-        if not _DATE_RE.search(label):
+        try:
+            meta = PdfReader(str(pdf_path)).metadata or {}
+            items = json.loads(meta.get("/FFU_ImportantDates") or "[]")
+        except Exception as e:
+            logger.warning(f"Timeline metadata read failed for {filename}: {e}")
             continue
-        key = (label, r["id"])
-        if key in seen:
-            continue
-        seen.add(key)
-        events.append(
-            {
-                "date": label,
-                "page": r["page"],
-                "document_id": r["id"],
-                "filename": r["filename"],
-            }
-        )
+
+        for it in items:
+            if not isinstance(it, dict):
+                continue
+            date = str(it.get("date") or "").strip()
+            name = str(it.get("name") or "").strip()
+            if not date or not name:
+                continue
+            key = (date, name.lower())
+            if key in seen:
+                continue
+            seen.add(key)
+            page = it.get("page")
+            try:
+                page = int(page) if page is not None else None
+            except (TypeError, ValueError):
+                page = None
+            tag = it.get("tag")
+            events.append(
+                {
+                    "date": date,
+                    "name": name,
+                    "tag": tag if tag in _VALID_TAGS else "Övrigt",
+                    "page": page,
+                    "document_id": doc_id,
+                    "filename": filename,
+                }
+            )
     return events
 
 

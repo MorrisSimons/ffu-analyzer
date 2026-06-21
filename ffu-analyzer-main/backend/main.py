@@ -243,6 +243,10 @@ def _is_public_path(path: str, method: str) -> bool:
         return True
     if path.startswith("/auth/"):
         return True
+    if method == "GET" and path in ("/", "/index.html"):
+        return True
+    if path.startswith("/assets/"):
+        return True
     return False
 
 

@@ -6,3 +6,4 @@ llama-parse
 python-dotenv
 python-multipart
 pypdf
+openpyxl

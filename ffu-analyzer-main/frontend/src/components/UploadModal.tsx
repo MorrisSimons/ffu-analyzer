@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type DragEvent } from 'react'
+import { filterSupportedFiles } from '../documentMeta'
 
 type Props = {
   open: boolean
@@ -6,11 +7,6 @@ type Props = {
   onClose: () => void
   onUpload: (files: File[]) => void
 }
-
-const pdfsOnly = (list: FileList | null): File[] =>
-  Array.from(list ?? []).filter(
-    (f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'),
-  )
 
 export function UploadModal({ open, processing, onClose, onUpload }: Props) {
   const inputRef = useRef<HTMLInputElement>(null)
@@ -54,7 +50,7 @@ export function UploadModal({ open, processing, onClose, onUpload }: Props) {
   const handleDrop = (e: DragEvent<HTMLElement>) => {
     e.preventDefault()
     setDragging(false)
-    submit(pdfsOnly(e.dataTransfer.files))
+    submit(filterSupportedFiles(e.dataTransfer.files))
   }
 
   return (
@@ -101,7 +97,7 @@ export function UploadModal({ open, processing, onClose, onUpload }: Props) {
           {processing ? (
             <>
               <span className="spinner spinner-lg" aria-hidden="true" />
-              <span className="dropzone-title">Indexing your PDFs…</span>
+              <span className="dropzone-title">Indexing your documents…</span>
               <span className="dropzone-sub">
                 Extracting text and building the search index.
               </span>
@@ -124,7 +120,7 @@ export function UploadModal({ open, processing, onClose, onUpload }: Props) {
                 <polyline points="17 8 12 3 7 8" />
                 <line x1="12" y1="3" x2="12" y2="15" />
               </svg>
-              <span className="dropzone-title">Drag &amp; drop PDFs here</span>
+              <span className="dropzone-title">Drag &amp; drop PDF or Excel files here</span>
               <span className="dropzone-sub">or click to browse your files</span>
             </>
           )}
@@ -133,18 +129,18 @@ export function UploadModal({ open, processing, onClose, onUpload }: Props) {
         <input
           ref={inputRef}
           type="file"
-          accept="application/pdf"
+          accept=".pdf,.xlsx,.xlsm,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
           multiple
           hidden
           disabled={processing}
           onChange={(e) => {
-            const files = pdfsOnly(e.target.files)
+            const files = filterSupportedFiles(e.target.files)
             e.target.value = ''
             submit(files)
           }}
         />
 
-        <p className="modal-hint">Only PDF files are supported.</p>
+        <p className="modal-hint">PDF and Excel (.xlsx) files are supported.</p>
       </div>
     </div>
   )

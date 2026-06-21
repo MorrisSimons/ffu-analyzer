@@ -19,13 +19,14 @@ I prioritized **trust and verifiable answers** over backend breadth.
 
 - **Source linking first.** Better RAG makes answers slightly more accurate, but an unverifiable answer is worthless regardless of accuracy. Trust is the product.
 - **Hybrid search (vector + BM25)** because Swedish tender docs rely on exact codes (`AFB.31`, `CEC.42`, `AMA BCB.11`) that pure embeddings blur. Implemented with SQLite FTS5 + Reciprocal Rank Fusion — no extra services.
-- **Cut:** evaluation harness, auth, xlsx indexing, vision/OCR, full revision hierarchy in retrieval (prompt-only for now).
+- **PDF and Excel (`.xlsx`).** The bid form (Anbudsformulär) and FSA table are real spreadsheets, so each worksheet is flattened to searchable text and indexed alongside the PDFs. A citation maps to its worksheet, and clicking it opens the sheet rendered as a table with the cited row highlighted.
+- **Cut:** evaluation harness, auth, vision/OCR, full revision hierarchy in retrieval (prompt-only for now).
 
 ## Known limitations
 
 - **KFU revision hierarchy** is enforced in the system prompt, not in retrieval ranking. A scope answer can still pull from an original doc instead of KFU 1/2 if the revision chunk doesn't rank highly enough.
 - **Quantity tables** in `10.x` mängdbeskrivningar are extracted as flattened text; precise row/column lookups are unreliable.
-- **Image-based forms** (some KFU pages) extract poorly — there is no OCR step. LlamaParse reads the text layer and a pypdf fallback only covers page-count mismatches, so image-only pages yield little usable text.
+- **Image-based forms** (some KFU pages) extract poorly — there is no OCR step. LlamaParse reads the text layer only, so image-only pages yield little usable text.
 - **Memory per query:** all embeddings are loaded into memory on each chat call. Fine at demo scale (~700 chunks).
 
 ## What's next
@@ -33,7 +34,7 @@ I prioritized **trust and verifiable answers** over backend breadth.
 - **Proactive risk digest** after indexing: automatically flag conflicting revision dates, ambiguous scope boundaries, and unusual liability clauses — not in response to a question, but something the AI noticed on its own.
 - **Document hierarchy in retrieval:** boost or filter KFU documents over superseded originals at the chunk level, not just in the prompt.
 - **Incremental FTS maintenance** instead of full rebuild on each write (matters at scale).
-- **Table-aware extraction** (pdfplumber) for quantity documents and bid forms (`.xlsx`).
+- **Cell-precise table extraction** for the wide quantity sheets: Excel rows are indexed as flattened text today, so totals and exact row/column lookups in the 100+ column `Handling 10.1` sheet are still approximate.
 
 ## Requirements
 
@@ -53,7 +54,7 @@ OPENAI_API_KEY=your-key-here
 # EMBED_DIM=1536
 ```
 
-2. Place FFU PDFs in `backend/data/` (or use the pre-built `backend/ffu.db` if included).
+2. Place FFU documents (PDF and/or `.xlsx`) in `backend/data/` (or use the pre-built `backend/ffu.db` if included).
 
 3. Backend:
 
@@ -95,6 +96,7 @@ Serve the frontend `dist/` behind the same host (or set `BACKEND_URL` when build
 ## Architecture (brief)
 
 ```
-PDF → LlamaParse (markdown, pypdf fallback) → chunks → embeddings + FTS5 index
+PDF   → LlamaParse (markdown, one node per page) ┐
+xlsx  → openpyxl (per-worksheet text)            ┴→ chunks → embeddings + FTS5 index
 Query → hybrid retrieve (cosine + BM25, RRF) → top-K chunks → gpt-4o → streamed answer + citations
 ```

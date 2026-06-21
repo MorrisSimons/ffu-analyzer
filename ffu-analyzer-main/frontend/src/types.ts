@@ -5,6 +5,18 @@ export type DocumentSummary = {
   chunk_count: number
 }
 
+export type ExcelSheet = {
+  name: string
+  page: number
+  rows: string[][]
+  truncated: boolean
+}
+
+export type ExcelWorkbook = {
+  filename: string
+  sheets: ExcelSheet[]
+}
+
 export type Citation = {
   index: number
   chunk_id: number
@@ -21,6 +33,13 @@ export type ChatMessage = {
   content: string
   citations?: Citation[]
   taggedDocs?: { id: number; filename: string }[]
+}
+
+export type TimelineEvent = {
+  date: string
+  page: number | null
+  document_id: number
+  filename: string
 }
 
 export type ViewerTarget = {

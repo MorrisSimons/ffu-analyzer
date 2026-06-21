@@ -1,4 +1,9 @@
-import type { Citation, DocumentSummary } from './types'
+import type {
+  Citation,
+  DocumentSummary,
+  ExcelWorkbook,
+  TimelineEvent,
+} from './types'
 
 /** Vite dev proxies `/api` → backend; production static build hits routes directly. */
 const API = import.meta.env.DEV ? '/api' : ''
@@ -6,6 +11,18 @@ const API = import.meta.env.DEV ? '/api' : ''
 export async function getDocuments(): Promise<DocumentSummary[]> {
   const res = await fetch(`${API}/documents`)
   if (!res.ok) throw new Error(`Failed to load documents (${res.status})`)
+  return res.json()
+}
+
+export async function getExcelWorkbook(documentId: number): Promise<ExcelWorkbook> {
+  const res = await fetch(`${API}/documents/${documentId}/excel`)
+  if (!res.ok) throw new Error(`Failed to load spreadsheet (${res.status})`)
+  return res.json()
+}
+
+export async function getTimeline(): Promise<TimelineEvent[]> {
+  const res = await fetch(`${API}/timeline`)
+  if (!res.ok) throw new Error(`Failed to load timeline (${res.status})`)
   return res.json()
 }
 

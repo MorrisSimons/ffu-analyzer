@@ -1,5 +1,10 @@
 import { useMemo, useState, type DragEvent } from 'react'
-import { categorizeDocuments, getDocumentTitle } from '../documentMeta'
+import {
+  categorizeDocuments,
+  filterSupportedFiles,
+  getDocumentTitle,
+  isExcel,
+} from '../documentMeta'
 import { UploadModal } from './UploadModal'
 import type { DocumentSummary } from '../types'
 
@@ -10,11 +15,6 @@ type Props = {
   onUpload: (files: File[]) => void
   processing: boolean
 }
-
-const pdfsOnly = (list: FileList | null): File[] =>
-  Array.from(list ?? []).filter(
-    (f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'),
-  )
 
 function UploadIcon() {
   return (
@@ -67,7 +67,7 @@ export function DocumentList({
     e.preventDefault()
     setDragging(false)
     if (processing) return
-    const files = pdfsOnly(e.dataTransfer.files)
+    const files = filterSupportedFiles(e.dataTransfer.files)
     if (files.length) onUpload(files)
   }
 
@@ -91,7 +91,7 @@ export function DocumentList({
         <button
           type="button"
           className={`upload-btn${processing ? ' is-busy' : ''}`}
-          title={processing ? 'Indexing in progress' : 'Upload PDF documents'}
+          title={processing ? 'Indexing in progress' : 'Upload PDF or Excel documents'}
           onClick={() => setUploadOpen(true)}
         >
           {processing ? (
@@ -102,7 +102,7 @@ export function DocumentList({
           ) : (
             <>
               <UploadIcon />
-              Upload PDF
+              Upload file
             </>
           )}
         </button>
@@ -119,7 +119,7 @@ export function DocumentList({
         {processing && documents.length === 0 ? (
           <div className="indexing-state">
             <span className="spinner spinner-lg" aria-hidden="true" />
-            <p className="indexing-title">Indexing your PDFs…</p>
+            <p className="indexing-title">Indexing your documents…</p>
             <span className="indexing-sub">
               Extracting text and building the search index.
             </span>
@@ -132,9 +132,9 @@ export function DocumentList({
               className="empty-link"
               onClick={() => setUploadOpen(true)}
             >
-              Upload PDFs
+              Upload files
             </button>{' '}
-            or drag &amp; drop them here to index the tender package.
+            or drag &amp; drop PDF or Excel files here to index the tender package.
           </div>
         ) : filteredCount === 0 ? (
           <div className="empty">No matches</div>
@@ -156,7 +156,8 @@ export function DocumentList({
                     >
                       <span className="doc-title">{doc.title}</span>
                       <span className="meta">
-                        {doc.page_count} pages · {doc.chunk_count} chunks
+                        {doc.page_count} {isExcel(doc.filename) ? 'sheets' : 'pages'} ·{' '}
+                        {doc.chunk_count} chunks
                       </span>
                     </li>
                   ))}
@@ -169,7 +170,7 @@ export function DocumentList({
       {dragging && (
         <div className="drop-overlay">
           <UploadIcon />
-          <span>Drop PDFs to index</span>
+          <span>Drop files to index</span>
         </div>
       )}
       <UploadModal

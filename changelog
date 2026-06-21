@@ -9,6 +9,12 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **Excel (`.xlsx`) ingestion + viewer** — the Anbudsformulär bid form and the
+  FSA table are real spreadsheets, not PDFs, so they were invisible to the index.
+  Each worksheet is now flattened to searchable text with `openpyxl` (one "page"
+  per sheet) and embedded alongside the PDFs; citations map to the worksheet and
+  open it rendered as a table. Why: contractors price the job *from* the bid form,
+  so leaving it unsearchable left the most important document out of the package.
 - **Chat suggested prompts** — empty-state "Try:" examples are clickable preset
   buttons that send the question immediately (shown when documents are indexed).
 
@@ -18,12 +24,21 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   exact AMA/AF codes (`AFB.31`, `AMA BCB.11`) that embeddings blur; weighting
   BM25 up makes code-heavy queries more likely to surface the right chunk without
   re-indexing or new services. Tunable via `W_KEYWORD` / `W_DENSE` in `main.py`.
+- **Drop the pypdf extraction fallback** — `extract_pages` now trusts LlamaParse's
+  per-page output directly instead of cross-checking page counts against pypdf and
+  re-splitting on `\f`/`---` or re-extracting with pypdf on a mismatch. Why:
+  fallbacks silently masked extraction problems and made page numbering
+  unpredictable; failing visibly is simpler and easier to reason about.
+- **Simplify the Excel viewer** — removed the client-side row/cell highlight
+  heuristic (hardcoded Swedish/English stop-words + token-overlap scoring).
+  Clicking a spreadsheet citation just opens the cited worksheet. Why: the
+  in-sheet guess was fuzzy (model prose rarely matches cell text) and not worth
+  the brittle, language-specific code.
 
 ### Planned (out of scope)
 - Re-ranking
 - Semantic chunking (incl. stripping repeated AF title-block headers)
 - Revision hierarchy in retrieval (beyond prompt)
-- `.xlsx` indexing (Anbudsformulär)
 - Table-aware / vision extraction for quantity docs and image-based forms
 - Auth / multi-project
 

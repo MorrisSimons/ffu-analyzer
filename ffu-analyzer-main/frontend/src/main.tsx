@@ -2,8 +2,11 @@ import { useCallback, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Chat } from './components/Chat'
 import { DocumentList } from './components/DocumentList'
+import { ExcelViewer } from './components/ExcelViewer'
 import { PdfViewer } from './components/PdfViewer'
+import { Timeline } from './components/Timeline'
 import { getDocuments, uploadDocuments } from './api'
+import { isExcel } from './documentMeta'
 import { loadHighlights } from './utils/highlightCache'
 import { extractPageText } from './utils/pdfText'
 import type { Citation, DocumentSummary, ViewerTarget } from './types'
@@ -14,6 +17,7 @@ function App() {
   const [processing, setProcessing] = useState(false)
   const [status, setStatus] = useState<string>('')
   const [error, setError] = useState<string | null>(null)
+  const [rightView, setRightView] = useState<'chat' | 'timeline'>('chat')
 
   const refreshDocuments = useCallback(async () => {
     try {
@@ -59,12 +63,31 @@ function App() {
     })
   }, [])
 
+  const onOpenTimelineEvent = useCallback(
+    (documentId: number, filename: string, page: number | null) => {
+      setTarget({ documentId, filename, page: page ?? 1 })
+    },
+    [],
+  )
+
   const onOpenCitation = useCallback((
     citation: Citation,
     contextText?: string,
     question?: string,
   ) => {
     const requestId = citation.chunk_id
+
+    // Spreadsheets open in the Excel viewer at the cited worksheet — no PDF.js
+    // text layer or highlight round-trip needed.
+    if (isExcel(citation.filename)) {
+      setTarget({
+        documentId: citation.document_id,
+        filename: citation.filename,
+        page: citation.page,
+        highlightKey: requestId,
+      })
+      return
+    }
 
     setTarget({
       documentId: citation.document_id,
@@ -123,13 +146,50 @@ function App() {
           onUpload={onUpload}
           processing={processing}
         />
-        <PdfViewer target={target} />
+        {target && isExcel(target.filename) ? (
+          <ExcelViewer target={target} />
+        ) : (
+          <PdfViewer target={target} />
+        )}
         <div className="chat-column">
-          <Chat
-            hasIndex={documents.length > 0}
-            documents={documents}
-            onOpenCitation={onOpenCitation}
-          />
+          <div className="column-tabs" role="tablist">
+            <button
+              role="tab"
+              aria-selected={rightView === 'chat'}
+              className={`column-tab${rightView === 'chat' ? ' active' : ''}`}
+              onClick={() => setRightView('chat')}
+            >
+              Chat
+            </button>
+            <button
+              role="tab"
+              aria-selected={rightView === 'timeline'}
+              className={`column-tab${rightView === 'timeline' ? ' active' : ''}`}
+              onClick={() => setRightView('timeline')}
+            >
+              Timeline
+            </button>
+          </div>
+          <div className="column-stack">
+            <div
+              className="column-pane"
+              style={{ display: rightView === 'chat' ? 'flex' : 'none' }}
+            >
+              <Chat
+                hasIndex={documents.length > 0}
+                documents={documents}
+                onOpenCitation={onOpenCitation}
+              />
+            </div>
+            {rightView === 'timeline' && (
+              <div className="column-pane">
+                <Timeline
+                  hasIndex={documents.length > 0}
+                  onOpenEvent={onOpenTimelineEvent}
+                />
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </div>

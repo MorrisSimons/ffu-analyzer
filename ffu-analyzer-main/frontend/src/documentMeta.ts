@@ -22,6 +22,24 @@ const CATEGORIES: Record<string, DocumentCategory> = {
 
 const SECTION_PREFIX = /^(\d{1,2})\.(\d+)/
 const KFU_PREFIX = /^kfu\s*(\d+)/i
+const DOC_EXTENSION = /\.(pdf|xlsx|xlsm|xls)$/i
+
+const UPLOAD_MIME_TYPES = new Set([
+  'application/pdf',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.ms-excel',
+])
+
+export function isExcel(filename: string): boolean {
+  return /\.(xlsx|xlsm|xls)$/i.test(filename)
+}
+
+/** PDF and Excel files are the supported upload types. */
+export function filterSupportedFiles(list: FileList | null): File[] {
+  return Array.from(list ?? []).filter(
+    (f) => UPLOAD_MIME_TYPES.has(f.type) || DOC_EXTENSION.test(f.name),
+  )
+}
 
 export function getDocumentCategory(filename: string): DocumentCategory {
   const kfuMatch = filename.match(KFU_PREFIX)
@@ -37,10 +55,10 @@ export function getDocumentCategory(filename: string): DocumentCategory {
 }
 
 export function getDocumentTitle(filename: string): string {
-  let title = filename.replace(/\.pdf$/i, '').trim()
+  let title = filename.replace(DOC_EXTENSION, '').trim()
   title = title.replace(/^\d{1,2}\.\d+\s*[-–—]?\s*/, '')
   title = title.replace(/^kfu\s*\d+\s*[-–—]?\s*/i, '')
-  return title.trim() || filename.replace(/\.pdf$/i, '')
+  return title.trim() || filename.replace(DOC_EXTENSION, '')
 }
 
 function getSortKey(filename: string): [number, number, number, string] {

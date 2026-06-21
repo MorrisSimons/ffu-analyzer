@@ -6,6 +6,11 @@ type SpanIndex = {
   spans: HTMLSpanElement[]
 }
 
+type MatchRange = {
+  start: number
+  end: number
+}
+
 function getTextLayer(pageRoot: HTMLElement): HTMLElement | null {
   const layer = pageRoot.querySelector('.textLayer')
   if (layer instanceof HTMLElement) return layer
@@ -26,6 +31,15 @@ export function buildSpanIndex(spans: HTMLSpanElement[]): SpanIndex {
   const charSpanIndex: number[] = []
 
   for (let spanIndex = 0; spanIndex < spans.length; spanIndex++) {
+    // PDF.js emits a separate text-layer span per line/run, with no whitespace
+    // of its own at the boundary. Treat that gap as a space so a quote that
+    // wraps across a line break ("...skall" + "en lokal...") still matches
+    // instead of seeing the glued "...skallen lokal...".
+    if (normalized && !normalized.endsWith(' ')) {
+      normalized += ' '
+      charSpanIndex.push(spanIndex - 1)
+    }
+
     const raw = spans[spanIndex].textContent || ''
     for (const ch of raw) {
       if (ch === '\u00ad') continue
@@ -43,48 +57,79 @@ export function buildSpanIndex(spans: HTMLSpanElement[]): SpanIndex {
   return { normalized, charSpanIndex, spans }
 }
 
-type MatchRange = {
-  start: number
-  end: number
+/**
+ * Start offset of each sentence in `normalized`, terminated by the text length.
+ * A break is `.`/`!`/`?` followed by whitespace; Swedish decimals (`0,5`) and
+ * dotted codes (`0.5-1.0`, `AFB.31`) have no trailing space so they don't split.
+ */
+function sentenceBoundaries(normalized: string): number[] {
+  const starts = [0]
+  const re = /[.!?]\s/g
+  let m: RegExpExecArray | null
+  while ((m = re.exec(normalized))) {
+    starts.push(m.index + m[0].length)
+  }
+  if (starts[starts.length - 1] !== normalized.length) {
+    starts.push(normalized.length)
+  }
+  return starts
 }
 
-function findExactRange(index: SpanIndex, text: string): MatchRange | null {
+/** Range [sentenceStart, sentenceEnd) of the sentence containing `pos`. */
+function enclosingSentence(boundaries: number[], pos: number): MatchRange {
+  const clamped = Math.max(0, Math.min(pos, boundaries[boundaries.length - 1] - 1))
+  let k = 0
+  for (let i = 0; i < boundaries.length - 1; i++) {
+    if (boundaries[i] <= clamped) k = i
+    else break
+  }
+  return { start: boundaries[k], end: boundaries[k + 1] }
+}
+
+/** Grow [start, end) outward to cover the whole sentence(s) it touches. */
+function snapToSentences(
+  boundaries: number[],
+  start: number,
+  end: number,
+): MatchRange {
+  // No detectable sentence structure (e.g. a table page) — keep the raw region
+  // rather than swallowing the entire page as one "sentence".
+  if (boundaries.length <= 2) return { start, end }
+  const first = enclosingSentence(boundaries, start)
+  const last = enclosingSentence(boundaries, end - 1)
+  return { start: first.start, end: Math.max(last.end, end) }
+}
+
+/**
+ * Find where `text` sits in the rendered page. Returns the page region the quote
+ * occupies (not a trimmed substring): exact when possible, otherwise the longest
+ * surviving run of the quote is used as an anchor and the quote's full length is
+ * projected back onto the page from it. This tolerates hyphenation, ligatures,
+ * and soft hyphens introduced by PDF text extraction.
+ */
+function locateFootprint(index: SpanIndex, text: string): MatchRange | null {
   const needle = normalizeCorpusText(text)
   if (needle.length < 6) return null
 
-  const start = index.normalized.indexOf(needle)
-  if (start === -1) return null
+  const exact = index.normalized.indexOf(needle)
+  if (exact !== -1) return { start: exact, end: exact + needle.length }
 
-  return { start, end: start + needle.length }
-}
-
-/** Longest normalized substring of needle that exists in the page index. */
-function findLongestSubRange(index: SpanIndex, text: string): MatchRange | null {
-  const needle = normalizeCorpusText(text)
-  if (needle.length < 6) return null
-
-  for (let len = needle.length; len >= 6; len--) {
-    for (let start = 0; start <= needle.length - len; start++) {
-      const sub = needle.slice(start, start + len)
-      const pos = index.normalized.indexOf(sub)
+  const minAnchor = Math.max(12, Math.floor(needle.length * 0.25))
+  let anchor: { needleStart: number; pageStart: number } | null = null
+  for (let len = needle.length; len >= minAnchor && !anchor; len--) {
+    for (let s = 0; s + len <= needle.length; s++) {
+      const pos = index.normalized.indexOf(needle.slice(s, s + len))
       if (pos !== -1) {
-        return { start: pos, end: pos + len }
+        anchor = { needleStart: s, pageStart: pos }
+        break
       }
     }
   }
-  return null
-}
+  if (!anchor) return null
 
-function findRangeForSpan(index: SpanIndex, span: string): MatchRange | null {
-  return findExactRange(index, span) ?? findLongestSubRange(index, span)
-}
-
-function spanIndicesForRange(
-  charSpanIndex: number[],
-  start: number,
-  end: number,
-): Set<number> {
-  return new Set(charSpanIndex.slice(start, end))
+  const start = Math.max(0, anchor.pageStart - anchor.needleStart)
+  const end = Math.min(index.normalized.length, start + needle.length)
+  return { start, end }
 }
 
 export function clearPdfHighlights(pageRoot: HTMLElement): void {
@@ -127,7 +172,11 @@ function applyIndices(
   return true
 }
 
-/** Map model-selected verbatim quotes to rendered PDF spans (exact match only). */
+/**
+ * Highlight the source sentence(s) for each model-selected quote. The quote is
+ * located fuzzily, then expanded to whole sentences so a highlight always reads
+ * as a complete statement rather than a clipped mid-sentence fragment.
+ */
 export function highlightSpansInPage(
   pageRoot: HTMLElement,
   spans: string[],
@@ -143,14 +192,16 @@ export function highlightSpansInPage(
   const index = buildSpanIndex(textSpans)
   if (!index.normalized) return false
 
+  const boundaries = sentenceBoundaries(index.normalized)
   const allIndices = new Set<number>()
 
   for (const span of spans) {
-    const range = findRangeForSpan(index, span)
-    if (!range) continue
-    spanIndicesForRange(index.charSpanIndex, range.start, range.end).forEach((i) =>
-      allIndices.add(i),
-    )
+    const footprint = locateFootprint(index, span)
+    if (!footprint) continue
+    const { start, end } = snapToSentences(boundaries, footprint.start, footprint.end)
+    for (const i of index.charSpanIndex.slice(start, end)) {
+      allIndices.add(i)
+    }
   }
 
   return applyIndices(pageRoot, index, allIndices)

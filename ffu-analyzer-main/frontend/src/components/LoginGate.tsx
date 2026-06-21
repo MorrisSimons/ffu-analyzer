@@ -18,8 +18,8 @@ export function LoginGate({ onSuccess }: Props) {
     try {
       await login(password)
       onSuccess()
-    } catch {
-      setError('Wrong password — try again.')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Wrong password — try again.')
     } finally {
       setSubmitting(false)
     }

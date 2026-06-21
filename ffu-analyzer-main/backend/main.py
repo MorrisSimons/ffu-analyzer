@@ -45,6 +45,8 @@ def _require_env(name: str) -> str:
 SITE_PASSWORD = os.environ.get("SITE_PASSWORD", "").strip()
 AUTH_COOKIE = "ffu_auth"
 AUTH_COOKIE_MAX_AGE = 30 * 24 * 3600
+LOGIN_MAX_ATTEMPTS = int(os.environ.get("LOGIN_MAX_ATTEMPTS", "5"))
+LOGIN_WINDOW_SECONDS = int(os.environ.get("LOGIN_WINDOW_SECONDS", "60"))
 
 CHAT_MODEL = os.environ.get("CHAT_MODEL", "gpt-4o")
 HIGHLIGHT_MODEL = os.environ.get("HIGHLIGHT_MODEL", "gpt-4o-mini")
@@ -1324,12 +1326,68 @@ def auth_session(request: Request):
     return {"authenticated": authenticated, "required": required}
 
 
+# In-memory per-IP login throttle. A single container at demo scale needs no
+# external store; state resets on restart, which is fine for a shared gate.
+_login_attempts: dict[str, list[float]] = {}
+_login_attempts_lock = threading.Lock()
+
+
+def _client_ip(request: Request) -> str:
+    """Best-effort client IP, honoring Railway's X-Forwarded-For proxy header."""
+    forwarded = request.headers.get("x-forwarded-for", "")
+    if forwarded:
+        return forwarded.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
+def _login_blocked_for(ip: str) -> int:
+    """Seconds the IP must wait before another attempt, or 0 if allowed now."""
+    now = time.monotonic()
+    with _login_attempts_lock:
+        hits = [t for t in _login_attempts.get(ip, []) if now - t < LOGIN_WINDOW_SECONDS]
+        _login_attempts[ip] = hits
+        if len(hits) >= LOGIN_MAX_ATTEMPTS:
+            return max(1, int(LOGIN_WINDOW_SECONDS - (now - hits[0])))
+    return 0
+
+
+def _record_login_failure(ip: str) -> None:
+    now = time.monotonic()
+    with _login_attempts_lock:
+        hits = [t for t in _login_attempts.get(ip, []) if now - t < LOGIN_WINDOW_SECONDS]
+        hits.append(now)
+        _login_attempts[ip] = hits
+        if len(_login_attempts) > 2048:  # opportunistic sweep of stale IPs
+            stale = [
+                k
+                for k, v in _login_attempts.items()
+                if not v or now - v[-1] >= LOGIN_WINDOW_SECONDS
+            ]
+            for k in stale:
+                _login_attempts.pop(k, None)
+
+
+def _clear_login_failures(ip: str) -> None:
+    with _login_attempts_lock:
+        _login_attempts.pop(ip, None)
+
+
 @app.post("/auth/login")
 def auth_login(body: LoginBody, request: Request):
     if not _auth_required():
         return {"ok": True}
+    ip = _client_ip(request)
+    retry_after = _login_blocked_for(ip)
+    if retry_after:
+        raise HTTPException(
+            status_code=429,
+            detail="Too many attempts. Wait a moment and try again.",
+            headers={"Retry-After": str(retry_after)},
+        )
     if not secrets.compare_digest(body.password, SITE_PASSWORD):
+        _record_login_failure(ip)
         raise HTTPException(status_code=401, detail="Invalid password")
+    _clear_login_failures(ip)
     response = JSONResponse({"ok": True})
     _set_auth_cookie(response, request)
     return response

@@ -29,7 +29,16 @@ export async function login(password: string): Promise<void> {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ password }),
   })
-  if (!res.ok) throw new Error('Invalid password')
+  if (res.ok) return
+  if (res.status === 429) {
+    const retry = res.headers.get('Retry-After')
+    throw new Error(
+      retry
+        ? `Too many attempts. Try again in ${retry}s.`
+        : 'Too many attempts. Try again shortly.',
+    )
+  }
+  throw new Error('Wrong password — try again.')
 }
 
 export async function getDocuments(): Promise<DocumentSummary[]> {

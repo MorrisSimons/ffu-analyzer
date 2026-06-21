@@ -20,6 +20,7 @@ from dotenv import load_dotenv
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from openai import APIConnectionError, APITimeoutError, OpenAI, RateLimitError
 from pydantic import BaseModel
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -201,12 +202,9 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan)
-_frontend_origin = os.environ.get("FRONTEND_URL", "").strip().rstrip("/")
-_cors_origins = [_frontend_origin] if _frontend_origin else ["*"]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=_cors_origins,
-    allow_credentials=bool(_frontend_origin),
+    allow_origins=["*"],
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -1338,3 +1336,8 @@ def status():
     docs = db.execute("SELECT COUNT(*) AS n FROM documents").fetchone()["n"]
     chunks = db.execute("SELECT COUNT(*) AS n FROM chunks").fetchone()["n"]
     return {"documents": docs, "chunks": chunks}
+
+
+_frontend_dist = Path(__file__).resolve().parents[1] / "frontend" / "dist"
+if _frontend_dist.is_dir():
+    app.mount("/", StaticFiles(directory=_frontend_dist, html=True), name="frontend")

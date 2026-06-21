@@ -92,41 +92,47 @@ curl -X POST http://127.0.0.1:8000/process
 
 Ship `backend/ffu.db`, `backend/data/`, and `backend/data_tagged/` with the app so evaluators don't wait on embedding or date tagging.
 
-Example with Docker:
+One Docker image builds the React UI and runs FastAPI together (same as production on Railway):
 
 ```bash
 docker build -t ffu-analyzer .
 docker run -p 8000:8000 \
   -e OPENAI_API_KEY=... \
   -e LLAMA_CLOUD_API_KEY=... \
+  -e SITE_PASSWORD=... \
+  -v ffu-data:/data \
   ffu-analyzer
 ```
 
-Serve the frontend `dist/` behind the same host (or set `BACKEND_URL` when building). The Vite dev proxy maps `/api` → backend.
+Open http://localhost:8000
 
 ## Railway
 
-The app uses **SQLite + FTS5** (not Postgres). On Railway, persistence is a **volume** at `/data`, not a managed database service. Migrating to Railway Postgres would require rewriting search (FTS5 → pgvector/full-text).
+**One Railway service** — API + UI in a single container. SQLite lives on a volume at `/data`.
 
-1. Deploy from `ffu-analyzer-main/` (include the pre-built index):
+1. Connect the GitHub repo `MorrisSimons/ffu-analyzer`.
+2. Set **Root Directory** = `ffu-analyzer-main` (required — the Dockerfile is not at the repo root).
+3. Attach a volume mounted at `/data`.
+4. Generate a public domain on this service.
+
+**Variables:**
+
+- `OPENAI_API_KEY`
+- `LLAMA_CLOUD_API_KEY`
+- `SITE_PASSWORD` (optional — shared demo password; omit locally to skip login)
+- `PERSIST_DIR=/data`
+
+For CLI deploys (include the pre-built index):
 
 ```bash
+cd ffu-analyzer-main
+railway link
 railway up --no-gitignore --detach -m "Deploy FFU Analyzer"
 ```
 
-`--no-gitignore` is required so `backend/ffu.db`, `backend/data/`, and `backend/data_tagged/` are uploaded (they are gitignored locally). Without `data_tagged/`, the Timeline tab will show "No tagged dates found" even when documents are indexed.
+`--no-gitignore` uploads `backend/ffu.db`, `backend/data/`, and `backend/data_tagged/` (gitignored locally). Without `data_tagged/`, Timeline shows "No tagged dates found".
 
-2. In the Railway dashboard, set service variables:
-   - `OPENAI_API_KEY`
-   - `LLAMA_CLOUD_API_KEY`
-   - `SITE_PASSWORD` (optional — gates the demo with a shared password; omit locally to skip login)
-   - `PERSIST_DIR=/data` (already set if you used the volume below)
-
-3. Attach a volume mounted at `/data` so uploads and the DB survive redeploys.
-
-4. Generate a public domain: `railway domain`
-
-Project created in this session: [ffu-analyzer-main](https://railway.com/project/578323c4-17f3-45f6-8b3d-bcd5c1f0238d) → `https://ffu-analyzer-main-production.up.railway.app` (needs API keys + redeploy with `--no-gitignore` to be fully live).
+Project: [ffu-analyzer-main](https://railway.com/project/578323c4-17f3-45f6-8b3d-bcd5c1f0238d)
 
 ## Architecture (brief)
 

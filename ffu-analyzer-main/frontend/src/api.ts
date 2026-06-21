@@ -6,8 +6,8 @@ import type {
   TimelineEvent,
 } from './types'
 
-/** Dev: Vite proxies `/api` → backend. Prod: nginx on the frontend service does the same. */
-const API = import.meta.env.VITE_API_URL || '/api'
+/** Vite dev proxies `/api` → backend; production static build hits routes directly. */
+const API = import.meta.env.DEV ? '/api' : ''
 
 const fetchOpts: RequestInit = { credentials: 'include' }
 

@@ -1,7 +1,10 @@
 import type { Citation, DocumentSummary } from './types'
 
+/** Vite dev proxies `/api` → backend; production static build hits routes directly. */
+const API = import.meta.env.DEV ? '/api' : ''
+
 export async function getDocuments(): Promise<DocumentSummary[]> {
-  const res = await fetch('/api/documents')
+  const res = await fetch(`${API}/documents`)
   if (!res.ok) throw new Error(`Failed to load documents (${res.status})`)
   return res.json()
 }
@@ -14,17 +17,17 @@ export async function uploadDocuments(files: File[]): Promise<{
 }> {
   const form = new FormData()
   for (const file of files) form.append('files', file)
-  const res = await fetch('/api/upload', { method: 'POST', body: form })
+  const res = await fetch(`${API}/upload`, { method: 'POST', body: form })
   if (!res.ok) throw new Error(`Upload failed (${res.status})`)
   return res.json()
 }
 
 export function documentFileUrl(documentId: number): string {
-  return `/api/documents/${documentId}/file`
+  return `${API}/documents/${documentId}/file`
 }
 
 export async function getChunkContent(chunkId: number): Promise<string | null> {
-  const res = await fetch(`/api/chunks/${chunkId}`)
+  const res = await fetch(`${API}/chunks/${chunkId}`)
   if (!res.ok) return null
   const data = (await res.json()) as { content?: string }
   return data.content ?? null
@@ -36,7 +39,7 @@ export async function fetchHighlights(body: {
   question?: string
   page_text?: string
 }): Promise<string[]> {
-  const res = await fetch('/api/highlights', {
+  const res = await fetch(`${API}/highlights`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -59,7 +62,7 @@ export async function streamChat(
   handlers: StreamEvents,
   signal?: AbortSignal,
 ): Promise<void> {
-  const res = await fetch('/api/chat/stream', {
+  const res = await fetch(`${API}/chat/stream`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ message, history }),

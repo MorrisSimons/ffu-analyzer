@@ -635,11 +635,12 @@ textarea {
 }
 
 .textLayer span.pdf-text-highlight {
-  background-color: #fed7aa; /* solid light orange, will blend perfectly with black text below */
+  background-color: rgba(254, 215, 170, 0.95);
   border-radius: 2px;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
   padding: 1px 0;
+  mix-blend-mode: normal;
 }
 
 .pdf-controls {

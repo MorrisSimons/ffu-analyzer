@@ -49,11 +49,10 @@ export function PdfViewer({ target }: Props) {
 
     if (tryHighlight()) return
 
-    requestAnimationFrame(() => {
-      if (!tryHighlight()) {
-        window.setTimeout(() => tryHighlight(), 100)
-      }
-    })
+    const delays = [0, 50, 150, 350, 700, 1200]
+    for (const delay of delays) {
+      window.setTimeout(() => tryHighlight(), delay)
+    }
   }, [
     pageNumber,
     target?.highlightSpans,

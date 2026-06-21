@@ -76,21 +76,28 @@ function App() {
     })
 
     void (async () => {
-      const page_text = await extractPageText(citation.document_id, citation.page)
-      const spans = await loadHighlights({
-        chunk_id: citation.chunk_id,
-        context: contextText,
-        question,
-        page_text,
-      })
-      setTarget((prev) => {
-        if (prev?.highlightKey !== requestId) return prev
-        return {
-          ...prev,
-          highlightSpans: spans.length ? spans : undefined,
-          highlightPending: false,
-        }
-      })
+      try {
+        const page_text = await extractPageText(citation.document_id, citation.page)
+        const spans = await loadHighlights({
+          chunk_id: citation.chunk_id,
+          context: contextText,
+          question,
+          page_text,
+        })
+        setTarget((prev) => {
+          if (prev?.highlightKey !== requestId) return prev
+          return {
+            ...prev,
+            highlightSpans: spans.length ? spans : undefined,
+            highlightPending: false,
+          }
+        })
+      } catch {
+        setTarget((prev) => {
+          if (prev?.highlightKey !== requestId) return prev
+          return { ...prev, highlightPending: false }
+        })
+      }
     })()
   }, [])
 

@@ -629,6 +629,38 @@ def _sentences(text: str) -> list[str]:
     return parts
 
 
+def _snap_to_corpus(span: str, corpus: str) -> str | None:
+    """Return the verbatim corpus slice matching span (handles whitespace drift)."""
+    span = span.strip()
+    if not span or not corpus:
+        return None
+    if span in corpus:
+        return span
+
+    norm_span = _normalize_for_match(span)
+    if len(norm_span) < 6:
+        return None
+    norm_corpus = _normalize_for_match(corpus)
+    if norm_span not in norm_corpus:
+        return None
+
+    target_len = len(norm_span)
+    best: str | None = None
+    best_len = 10**9
+    for start in range(len(corpus)):
+        max_end = min(len(corpus), start + target_len + 48)
+        for end in range(start + 6, max_end + 1):
+            chunk = corpus[start:end]
+            if _normalize_for_match(chunk) == norm_span:
+                return chunk
+            chunk_norm = _normalize_for_match(chunk)
+            if norm_span in chunk_norm and len(chunk_norm) <= target_len + 8:
+                if len(chunk) < best_len:
+                    best = chunk
+                    best_len = len(chunk)
+    return best
+
+
 def _fallback_sentence(page_text: str, context: str) -> list[str]:
     if not context.strip() or not page_text.strip():
         return []
@@ -651,7 +683,6 @@ def get_highlights(body: dict):
     chunk_id = body.get("chunk_id")
     context = (body.get("context") or "").strip()
     question = (body.get("question") or "").strip()
-    client_page_text = (body.get("page_text") or "").strip()
     if not chunk_id:
         raise HTTPException(status_code=400, detail="chunk_id is required")
 
@@ -668,7 +699,11 @@ def get_highlights(body: dict):
     if not row:
         raise HTTPException(status_code=404, detail="Chunk not found")
 
-    corpus = client_page_text or _page_text(row["document_id"], row["page"])
+    client_page_text = body.get("page_text")
+    if client_page_text is not None:
+        corpus = (client_page_text or "").strip()
+    else:
+        corpus = _page_text(row["document_id"], row["page"]).strip()
     cache_key = _highlight_cache_key(chunk_id, context, question, corpus)
     cached = _highlight_cache.get(cache_key)
     if cached and time.time() - cached[1] < HIGHLIGHT_CACHE_TTL:
@@ -709,9 +744,15 @@ JSON: {{"spans": ["..."]}}"""
         logger.warning(f"Highlight model failed for chunk {chunk_id}: {e}")
         spans = []
 
-    valid = [s for s in spans if _span_in_page(s, corpus)]
+    valid: list[str] = []
+    for span in spans:
+        snapped = _snap_to_corpus(span, corpus)
+        if snapped:
+            valid.append(snapped)
     if not valid:
-        valid = _fallback_sentence(corpus, cited)
+        fallback = _fallback_sentence(corpus, cited)
+        valid = [_snap_to_corpus(s, corpus) or s for s in fallback]
+        valid = [s for s in valid if s and _span_in_page(s, corpus)]
 
     valid = valid[:3]
     _highlight_cache[cache_key] = (valid, time.time())

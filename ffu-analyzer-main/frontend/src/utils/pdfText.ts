@@ -1,5 +1,6 @@
 import { pdfjs } from 'react-pdf'
 import { documentFileUrl } from '../api'
+import { appendPdfChars, finalizePdfPageText } from './pdfCorpus'
 
 pdfjs.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.min.mjs`
 
@@ -11,21 +12,12 @@ const pageTextCache = new Map<string, Promise<string>>()
 function itemsToPageText(items: TextItem[]): string {
   let text = ''
   for (const item of items) {
-    const raw = item.str ?? ''
-    for (const ch of raw) {
-      if (ch === '\u00ad') continue
-      if (/\s/.test(ch)) {
-        if (text.endsWith(' ') || text.endsWith('\n')) continue
-        text += ' '
-      } else {
-        text += ch
-      }
-    }
+    text = appendPdfChars(text, item.str ?? '')
     if (item.hasEOL) {
       text = text.replace(/ +$/, '') + '\n'
     }
   }
-  return text.replace(/[ \t]+\n/g, '\n').replace(/\n[ \t]+/g, '\n').trim()
+  return finalizePdfPageText(text)
 }
 
 function getDocument(documentId: number) {

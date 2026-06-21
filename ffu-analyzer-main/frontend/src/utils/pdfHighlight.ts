@@ -1,11 +1,4 @@
-function normalizeText(text: string): string {
-  return text
-    .normalize('NFKC')
-    .replace(/\u00ad/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .toLowerCase()
-}
+import { normalizeCorpusText } from './pdfCorpus'
 
 type SpanIndex = {
   normalized: string
@@ -13,10 +6,19 @@ type SpanIndex = {
   spans: HTMLSpanElement[]
 }
 
+function getTextLayer(pageRoot: HTMLElement): HTMLElement | null {
+  const layer = pageRoot.querySelector('.textLayer')
+  if (layer instanceof HTMLElement) return layer
+  const legacy = pageRoot.querySelector('.react-pdf__Page__textContent')
+  return legacy instanceof HTMLElement ? legacy : null
+}
+
 function getTextSpans(textLayer: HTMLElement): HTMLSpanElement[] {
-  return Array.from(
-    textLayer.querySelectorAll('span[role="presentation"], span'),
+  const spans = Array.from(
+    textLayer.querySelectorAll('span[role="presentation"]'),
   ) as HTMLSpanElement[]
+  if (spans.length) return spans
+  return Array.from(textLayer.querySelectorAll('span')) as HTMLSpanElement[]
 }
 
 export function buildSpanIndex(spans: HTMLSpanElement[]): SpanIndex {
@@ -47,13 +49,34 @@ type MatchRange = {
 }
 
 function findExactRange(index: SpanIndex, text: string): MatchRange | null {
-  const needle = normalizeText(text)
-  if (needle.length < 8) return null
+  const needle = normalizeCorpusText(text)
+  if (needle.length < 6) return null
 
   const start = index.normalized.indexOf(needle)
   if (start === -1) return null
 
   return { start, end: start + needle.length }
+}
+
+/** Longest normalized substring of needle that exists in the page index. */
+function findLongestSubRange(index: SpanIndex, text: string): MatchRange | null {
+  const needle = normalizeCorpusText(text)
+  if (needle.length < 6) return null
+
+  for (let len = needle.length; len >= 6; len--) {
+    for (let start = 0; start <= needle.length - len; start++) {
+      const sub = needle.slice(start, start + len)
+      const pos = index.normalized.indexOf(sub)
+      if (pos !== -1) {
+        return { start: pos, end: pos + len }
+      }
+    }
+  }
+  return null
+}
+
+function findRangeForSpan(index: SpanIndex, span: string): MatchRange | null {
+  return findExactRange(index, span) ?? findLongestSubRange(index, span)
 }
 
 function spanIndicesForRange(
@@ -65,16 +88,17 @@ function spanIndicesForRange(
 }
 
 export function clearPdfHighlights(pageRoot: HTMLElement): void {
-  pageRoot
-    .querySelectorAll('.textLayer span.pdf-text-highlight')
+  const layer = getTextLayer(pageRoot)
+  if (!layer) return
+  layer
+    .querySelectorAll('span.pdf-text-highlight')
     .forEach((el) => el.classList.remove('pdf-text-highlight'))
 }
 
 function scrollToFirstHighlight(pageRoot: HTMLElement): void {
   const viewerBody = pageRoot.closest('.viewer-body')
-  const first = pageRoot.querySelector(
-    '.textLayer span.pdf-text-highlight',
-  ) as HTMLElement | null
+  const layer = getTextLayer(pageRoot)
+  const first = layer?.querySelector('span.pdf-text-highlight') as HTMLElement | null
   if (viewerBody && first) {
     const bodyRect = viewerBody.getBoundingClientRect()
     const boxRect = first.getBoundingClientRect()
@@ -108,8 +132,8 @@ export function highlightSpansInPage(
   pageRoot: HTMLElement,
   spans: string[],
 ): boolean {
-  const textLayer = pageRoot.querySelector('.react-pdf__Page__textContent')
-  if (!(textLayer instanceof HTMLElement) || !spans.length) return false
+  const textLayer = getTextLayer(pageRoot)
+  if (!textLayer || !spans.length) return false
 
   clearPdfHighlights(pageRoot)
 
@@ -122,7 +146,7 @@ export function highlightSpansInPage(
   const allIndices = new Set<number>()
 
   for (const span of spans) {
-    const range = findExactRange(index, span)
+    const range = findRangeForSpan(index, span)
     if (!range) continue
     spanIndicesForRange(index.charSpanIndex, range.start, range.end).forEach((i) =>
       allIndices.add(i),

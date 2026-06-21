@@ -43,6 +43,9 @@ function App() {
       const result = await uploadDocuments(files)
       if (result.status === 'ok') {
         setStatus(`Indexed ${result.documents} document${result.documents === 1 ? '' : 's'}, ${result.chunks} chunks`)
+        if (result.failed?.length) {
+          setError(`Could not index: ${result.failed.join(', ')}`)
+        }
       } else {
         setStatus('')
         setError(result.message || 'Upload failed')

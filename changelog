@@ -35,6 +35,17 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   in-sheet guess was fuzzy (model prose rarely matches cell text) and not worth
   the brittle, language-specific code.
 
+### Fixed
+- **Excel silent-error hardening** — three behaviors were masking bad data in
+  the bid-form index. Interior blank cells are now preserved when flattening
+  rows (`Kod |  | Text | …`) so quantity values stay under their headers
+  instead of shifting left and confusing retrieval. `#REF!`/`#VALUE!`/etc. are
+  kept verbatim (and logged per sheet) instead of being blanked out, so a broken
+  formula total stays visible and searchable. Per-file extraction failures are
+  returned in `/process` and `/upload` as `failed: [...]` and surfaced in the
+  upload error banner — a corrupt spreadsheet no longer disappears silently
+  while the rest of the package indexes successfully.
+
 ### Planned (out of scope)
 - Re-ranking
 - Semantic chunking (incl. stripping repeated AF title-block headers)

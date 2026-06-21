@@ -31,6 +31,7 @@ export async function uploadDocuments(files: File[]): Promise<{
   documents?: number
   chunks?: number
   message?: string
+  failed?: string[]
 }> {
   const form = new FormData()
   for (const file of files) form.append('files', file)

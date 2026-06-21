@@ -172,17 +172,23 @@ def extract_pages(pdf_path: Path) -> list[str]:
     return [doc.text for doc in documents]
 
 
+# Excel formula error sentinels. Kept verbatim in cell text (so a broken total
+# stays visible/searchable) but tracked during extraction so we can log them.
 _EXCEL_ERROR_VALUES = {
     "#VALUE!", "#REF!", "#DIV/0!", "#N/A", "#NAME?", "#NULL!", "#NUM!", "#SPILL!",
 }
 
 
 def _excel_cell_text(value: object) -> str:
-    """Normalize one spreadsheet cell to clean text ('' for blanks and errors)."""
+    """Normalize one spreadsheet cell to clean single-line text ('' only for blanks).
+
+    Excel error values (#REF!, #VALUE!, ...) are preserved verbatim instead of
+    being blanked, so a broken formula stays visible in the viewer and
+    searchable in the index rather than silently disappearing.
+    """
     if value is None:
         return ""
-    text = re.sub(r"\s+", " ", str(value)).strip()
-    return "" if text in _EXCEL_ERROR_VALUES else text
+    return re.sub(r"\s+", " ", str(value)).strip()
 
 
 def _sheet_rows(ws) -> list[list[str]]:
@@ -200,10 +206,11 @@ def _sheet_rows(ws) -> list[list[str]]:
 def extract_xlsx_pages(path: Path) -> list[str]:
     """Return one text block per worksheet (sheet index == citation 'page').
 
-    Blank cells are dropped and each row is flattened to a pipe-delimited line so
-    sparse tender forms and wide quantity tables embed as compact, searchable
-    text. Worksheet order is preserved 1:1, so page N always maps to sheet N —
-    the Excel viewer renders the same ordering.
+    Each non-empty row is flattened to a pipe-delimited line with interior blank
+    cells preserved, so values stay positionally aligned with their header
+    (e.g. ``Kod |  | Text | ... | a'-pris``); only trailing blanks are trimmed
+    (in `_sheet_rows`). Worksheet order is preserved 1:1, so page N always maps
+    to sheet N — the Excel viewer renders the same ordering.
     """
     from openpyxl import load_workbook
 
@@ -212,10 +219,15 @@ def extract_xlsx_pages(path: Path) -> list[str]:
         pages: list[str] = []
         for ws in wb.worksheets:
             lines = [f"Blad: {ws.title}"]
+            errors: set[str] = set()
             for cells in _sheet_rows(ws):
-                cells = [c for c in cells if c]
-                if cells:
-                    lines.append(" | ".join(cells))
+                errors.update(c for c in cells if c in _EXCEL_ERROR_VALUES)
+                lines.append(" | ".join(cells))
+            if errors:
+                logger.warning(
+                    f"{path.name} · sheet {ws.title!r} contains Excel error "
+                    f"value(s) {sorted(errors)}; kept verbatim in the index"
+                )
             # An empty string yields no chunks but keeps page numbers aligned.
             pages.append("\n".join(lines) if len(lines) > 1 else "")
         return pages
@@ -264,14 +276,16 @@ def batched(items: list, size: int) -> Iterable[list]:
 
 def extract_and_chunk(
     paths: list[Path],
-) -> tuple[list[tuple[str, int]], list[tuple[int, int, int, str]]]:
+) -> tuple[list[tuple[str, int]], list[tuple[int, int, int, str]], list[str]]:
     """Extract and split a list of source files (PDF/Excel) without touching the DB.
 
-    Returns (docs_meta, chunk_refs) where docs_meta is [(filename, page_count)]
-    and chunk_refs is [(doc_idx, page, chunk_index, content)] with doc_idx an
-    index into docs_meta. For spreadsheets a "page" is a worksheet.
+    Returns (docs_meta, chunk_refs, failed) where docs_meta is
+    [(filename, page_count)], chunk_refs is [(doc_idx, page, chunk_index, content)]
+    with doc_idx an index into docs_meta, and failed lists filenames that could
+    not be extracted. For spreadsheets a "page" is a worksheet.
     """
     extracted: list[tuple[Path, list[str]]] = []
+    failed: list[str] = []
     with ThreadPoolExecutor(max_workers=8) as pool:
         futures = {pool.submit(extract_document_pages, p): p for p in paths}
         for fut in as_completed(futures):
@@ -282,6 +296,7 @@ def extract_and_chunk(
                 logger.info(f"Extracted {path.name} ({len(pages)} pages)")
             except Exception as e:
                 logger.warning(f"Failed to extract {path.name}: {e}")
+                failed.append(path.name)
 
     extracted.sort(key=lambda x: x[0].name)
 
@@ -292,7 +307,7 @@ def extract_and_chunk(
         for page_idx, page_text in enumerate(pages, start=1):
             for chunk_idx, chunk in enumerate(split_page(page_text)):
                 chunk_refs.append((doc_idx, page_idx, chunk_idx, chunk))
-    return docs_meta, chunk_refs
+    return docs_meta, chunk_refs, failed
 
 
 def embed_all(chunk_refs: list[tuple[int, int, int, str]]) -> list[bytes]:
@@ -369,9 +384,14 @@ def process():
             "count": 0,
         }
 
-    docs_meta, chunk_refs = extract_and_chunk(paths)
+    docs_meta, chunk_refs, failed = extract_and_chunk(paths)
     if not chunk_refs:
-        return {"status": "error", "message": "No text chunks produced from documents", "count": 0}
+        return {
+            "status": "error",
+            "message": "No text chunks produced from documents",
+            "count": 0,
+            "failed": failed,
+        }
 
     logger.info(f"Embedding {len(chunk_refs)} chunks...")
     try:
@@ -389,7 +409,12 @@ def process():
         logger.error(f"Database write failed; rolled back: {e}")
         return {"status": "error", "message": f"Database write failed: {e}"}
 
-    return {"status": "ok", "documents": len(docs_meta), "chunks": len(chunk_refs)}
+    return {
+        "status": "ok",
+        "documents": len(docs_meta),
+        "chunks": len(chunk_refs),
+        "failed": failed,
+    }
 
 
 @app.post("/upload")
@@ -422,9 +447,13 @@ def upload(files: list[UploadFile] = File(...)):
             "message": "No valid PDF or Excel files were uploaded.",
         }
 
-    docs_meta, chunk_refs = extract_and_chunk(saved)
+    docs_meta, chunk_refs, failed = extract_and_chunk(saved)
     if not chunk_refs:
-        return {"status": "error", "message": "No text could be extracted from the uploaded files."}
+        return {
+            "status": "error",
+            "message": "No text could be extracted from the uploaded files.",
+            "failed": failed,
+        }
 
     logger.info(f"Embedding {len(chunk_refs)} chunks from upload...")
     try:
@@ -439,7 +468,12 @@ def upload(files: list[UploadFile] = File(...)):
         logger.error(f"Database write failed for upload; rolled back: {e}")
         return {"status": "error", "message": f"Database write failed: {e}"}
 
-    return {"status": "ok", "documents": len(docs_meta), "chunks": len(chunk_refs)}
+    return {
+        "status": "ok",
+        "documents": len(docs_meta),
+        "chunks": len(chunk_refs),
+        "failed": failed,
+    }
 
 
 def load_chunk_matrix() -> tuple[np.ndarray, list[sqlite3.Row]]:

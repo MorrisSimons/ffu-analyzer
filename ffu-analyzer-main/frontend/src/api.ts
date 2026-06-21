@@ -1,5 +1,6 @@
 import type {
   Citation,
+  DocumentReferences,
   DocumentSummary,
   ExcelWorkbook,
   TimelineEvent,
@@ -42,6 +43,14 @@ export async function uploadDocuments(files: File[]): Promise<{
 
 export function documentFileUrl(documentId: number): string {
   return `${API}/documents/${documentId}/file`
+}
+
+export async function getDocumentReferences(
+  documentId: number,
+): Promise<DocumentReferences> {
+  const res = await fetch(`${API}/documents/${documentId}/references`)
+  if (!res.ok) throw new Error(`Failed to load references (${res.status})`)
+  return res.json()
 }
 
 export async function getChunkContent(chunkId: number): Promise<string | null> {

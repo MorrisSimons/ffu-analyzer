@@ -23,6 +23,16 @@ logger = logging.getLogger(__name__)
 
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
+
+def _require_env(name: str) -> str:
+    value = os.environ.get(name, "").strip()
+    if not value:
+        raise RuntimeError(
+            f"{name} is not set. Copy .env.example to .env in the project root and add your API keys."
+        )
+    return value
+
+
 CHAT_MODEL = os.environ.get("CHAT_MODEL", "gpt-4o")
 HIGHLIGHT_MODEL = os.environ.get("HIGHLIGHT_MODEL", "gpt-4o-mini")
 EMBED_MODEL = os.environ.get("EMBED_MODEL", "text-embedding-3-small")
@@ -40,7 +50,7 @@ SUPPORTED_SUFFIXES = {".pdf", *EXCEL_SUFFIXES}
 EXCEL_VIEWER_MAX_ROWS = 600
 EXCEL_VIEWER_MAX_COLS = 40
 
-client = OpenAI(api_key=os.environ["OPENAI_API_KEY"])
+client = OpenAI(api_key=_require_env("OPENAI_API_KEY"))
 data_dir = Path(__file__).with_name("data")
 db_path = Path(__file__).with_name("ffu.db")
 db = sqlite3.connect(db_path, check_same_thread=False)
@@ -164,6 +174,7 @@ def split_page(text: str, max_chars: int = MAX_CHUNK_CHARS) -> list[str]:
 
 def extract_pages(pdf_path: Path) -> list[str]:
     """Return per-page markdown text for a PDF using LlamaParse (one entry per page)."""
+    _require_env("LLAMA_CLOUD_API_KEY")
     parser = LlamaParse(
         result_type="markdown",
         verbose=True,
@@ -712,6 +723,107 @@ def get_chunk(chunk_id: int):
     if not row:
         raise HTTPException(status_code=404, detail="Chunk not found")
     return dict(row)
+
+
+# --- Document references (drawings / standards a document points at) -----------
+# The same regex extraction that powers ffu/build_graph_data.py, surfaced per
+# document so the viewer can list "this spec mentions these drawings → jump to the
+# page". ref_patterns.json is the shared source of truth; we keep only the high
+# signal reference types. A missing patterns file degrades to an empty list.
+REFERENCE_KINDS = {
+    "DOC_NUMBER_FULL": "drawing",
+    "DOC_SUFFIX_CODE": "drawing",
+    "FORKLARING_SE": "drawing",
+    "SE": "drawing",
+    "ENL": "drawing",
+    "STANDARD": "standard",
+}
+REFERENCE_KIND_ORDER = {"drawing": 0, "standard": 1}
+
+
+def _load_reference_patterns() -> list[tuple[str, re.Pattern[str], int]]:
+    """(kind, compiled_regex, capture_group) for the reference types we surface.
+
+    Prefers a backend-local ``ref_patterns.json`` (so the feature ships with a
+    Docker image), then falls back to the repo's ``ffu/ref_patterns.json``.
+    """
+    candidates = [
+        Path(__file__).with_name("ref_patterns.json"),
+        Path(__file__).resolve().parents[2] / "ffu" / "ref_patterns.json",
+    ]
+    path = next((p for p in candidates if p.exists()), None)
+    if path is None:
+        logger.warning("ref_patterns.json not found; /references returns nothing")
+        return []
+    try:
+        cfg = json.loads(path.read_text())
+    except (OSError, json.JSONDecodeError) as e:
+        logger.warning(f"Could not load reference patterns from {path}: {e}")
+        return []
+    out: list[tuple[str, re.Pattern[str], int]] = []
+    for rt in cfg.get("ref_types", []):
+        kind = REFERENCE_KINDS.get(rt.get("name"))
+        if not kind:
+            continue
+        try:
+            out.append((kind, re.compile(rt["regex"]), int(rt.get("capture_group", 0))))
+        except re.error as e:
+            logger.warning(f"Skipping bad reference regex {rt.get('name')}: {e}")
+    return out
+
+
+_REFERENCE_PATTERNS = _load_reference_patterns()
+
+
+@app.get("/documents/{doc_id}/references")
+def document_references(doc_id: int):
+    """Drawing/standard codes a document mentions, with the pages they appear on.
+
+    A pure regex pass over the document's indexed chunks — no LLM, no stored state.
+    ``references`` is sorted drawings-first, then by first page, then code; each item
+    is ``{code, kind, pages}`` so the viewer can jump straight to the cited page.
+    """
+    doc = db.execute(
+        "SELECT id, filename FROM documents WHERE id = ?", (doc_id,)
+    ).fetchone()
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found")
+
+    rows = db.execute(
+        "SELECT page, content FROM chunks WHERE document_id = ? "
+        "ORDER BY page, chunk_index",
+        (doc_id,),
+    ).fetchall()
+
+    # code -> {kind, pages set}; first match wins the kind (formats don't overlap).
+    found: dict[str, dict] = {}
+    for r in rows:
+        page = int(r["page"])
+        text = r["content"] or ""
+        for kind, rx, grp in _REFERENCE_PATTERNS:
+            for m in rx.finditer(text):
+                code = (m.group(grp) if grp else m.group(0)).strip()
+                if not code:
+                    continue
+                entry = found.get(code)
+                if entry is None:
+                    found[code] = {"kind": kind, "pages": {page}}
+                else:
+                    entry["pages"].add(page)
+
+    references = [
+        {"code": code, "kind": e["kind"], "pages": sorted(e["pages"])}
+        for code, e in found.items()
+    ]
+    references.sort(
+        key=lambda x: (REFERENCE_KIND_ORDER.get(x["kind"], 9), x["pages"][0], x["code"])
+    )
+    return {
+        "document_id": doc["id"],
+        "filename": doc["filename"],
+        "references": references,
+        "total": len(references),
+    }
 
 
 def _page_text(document_id: int, page: int) -> str:

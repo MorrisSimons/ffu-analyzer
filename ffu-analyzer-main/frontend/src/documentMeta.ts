@@ -30,8 +30,14 @@ const UPLOAD_MIME_TYPES = new Set([
   'application/vnd.ms-excel',
 ])
 
+export type FileKind = 'pdf' | 'excel'
+
 export function isExcel(filename: string): boolean {
   return /\.(xlsx|xlsm|xls)$/i.test(filename)
+}
+
+export function getFileKind(filename: string): FileKind {
+  return isExcel(filename) ? 'excel' : 'pdf'
 }
 
 /** PDF and Excel files are the supported upload types. */

@@ -3,7 +3,8 @@ import {
   categorizeDocuments,
   filterSupportedFiles,
   getDocumentTitle,
-  isExcel,
+  getFileKind,
+  type FileKind,
 } from '../documentMeta'
 import { UploadModal } from './UploadModal'
 import type { DocumentSummary } from '../types'
@@ -44,24 +45,31 @@ export function DocumentList({
   processing,
 }: Props) {
   const [query, setQuery] = useState('')
+  const [typeFilter, setTypeFilter] = useState<FileKind | 'all'>('all')
   const [dragging, setDragging] = useState(false)
   const [uploadOpen, setUploadOpen] = useState(false)
 
   const grouped = useMemo(() => {
     const q = query.trim().toLowerCase()
-    const filtered = q
-      ? documents.filter((d) => {
-          const haystack = `${d.filename} ${getDocumentTitle(d.filename)}`.toLowerCase()
-          return haystack.includes(q)
-        })
-      : documents
+    const filtered = documents.filter((d) => {
+      if (typeFilter !== 'all' && getFileKind(d.filename) !== typeFilter) return false
+      if (!q) return true
+      const haystack = `${d.filename} ${getDocumentTitle(d.filename)}`.toLowerCase()
+      return haystack.includes(q)
+    })
     return categorizeDocuments(filtered)
-  }, [documents, query])
+  }, [documents, query, typeFilter])
 
   const filteredCount = useMemo(
     () => [...grouped.values()].reduce((n, docs) => n + docs.length, 0),
     [grouped],
   )
+
+  const typeCounts = useMemo(() => {
+    let excel = 0
+    for (const d of documents) if (getFileKind(d.filename) === 'excel') excel += 1
+    return { all: documents.length, pdf: documents.length - excel, excel }
+  }, [documents])
 
   const handleDrop = (e: DragEvent<HTMLElement>) => {
     e.preventDefault()
@@ -115,6 +123,28 @@ export function DocumentList({
           placeholder="Search documents..."
         />
       </div>
+      {documents.length > 0 && (
+        <div className="doc-filters" role="group" aria-label="Filter by file type">
+          {(
+            [
+              ['all', 'All', typeCounts.all],
+              ['pdf', 'PDF', typeCounts.pdf],
+              ['excel', 'Excel', typeCounts.excel],
+            ] as const
+          ).map(([value, label, count]) => (
+            <button
+              key={value}
+              type="button"
+              className={`doc-filter${typeFilter === value ? ' active' : ''}`}
+              aria-pressed={typeFilter === value}
+              onClick={() => setTypeFilter(value)}
+            >
+              {label}
+              <span className="doc-filter-count">{count}</span>
+            </button>
+          ))}
+        </div>
+      )}
       <div className="panel-body">
         {processing && documents.length === 0 ? (
           <div className="indexing-state">
@@ -147,20 +177,26 @@ export function DocumentList({
                   <span className="count-badge">{docs.length}</span>
                 </h3>
                 <ul className="doc-list">
-                  {docs.map((doc) => (
-                    <li
-                      key={doc.id}
-                      className={`doc-item${activeId === doc.id ? ' active' : ''}`}
-                      onClick={() => onSelect(doc)}
-                      title={doc.filename}
-                    >
-                      <span className="doc-title">{doc.title}</span>
-                      <span className="meta">
-                        {doc.page_count} {isExcel(doc.filename) ? 'sheets' : 'pages'} ·{' '}
-                        {doc.chunk_count} chunks
-                      </span>
-                    </li>
-                  ))}
+                  {docs.map((doc) => {
+                    const kind = getFileKind(doc.filename)
+                    return (
+                      <li
+                        key={doc.id}
+                        className={`doc-item${activeId === doc.id ? ' active' : ''}`}
+                        onClick={() => onSelect(doc)}
+                        title={doc.filename}
+                      >
+                        <span className="doc-title">{doc.title}</span>
+                        <span className="meta">
+                          <span className={`doc-type ${kind}`}>
+                            {kind === 'excel' ? 'Excel' : 'PDF'}
+                          </span>
+                          <span className="meta-dot">·</span>
+                          {doc.page_count} {kind === 'excel' ? 'sheets' : 'pages'}
+                        </span>
+                      </li>
+                    )
+                  })}
                 </ul>
               </section>
             ))}

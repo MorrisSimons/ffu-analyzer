@@ -35,6 +35,19 @@ export type ChatMessage = {
   taggedDocs?: { id: number; filename: string }[]
 }
 
+export type DocumentReference = {
+  code: string
+  kind: 'drawing' | 'standard'
+  pages: number[]
+}
+
+export type DocumentReferences = {
+  document_id: number
+  filename: string
+  references: DocumentReference[]
+  total: number
+}
+
 export type TimelineEvent = {
   tag: string
   name: string

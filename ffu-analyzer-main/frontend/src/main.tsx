@@ -4,6 +4,7 @@ import { Chat } from './components/Chat'
 import { DocumentList } from './components/DocumentList'
 import { ExcelViewer } from './components/ExcelViewer'
 import { PdfViewer } from './components/PdfViewer'
+import { References } from './components/References'
 import { Timeline } from './components/Timeline'
 import { getDocuments, uploadDocuments } from './api'
 import { isExcel } from './documentMeta'
@@ -17,7 +18,9 @@ function App() {
   const [processing, setProcessing] = useState(false)
   const [status, setStatus] = useState<string>('')
   const [error, setError] = useState<string | null>(null)
-  const [rightView, setRightView] = useState<'chat' | 'timeline'>('chat')
+  const [rightView, setRightView] = useState<'chat' | 'references' | 'timeline'>(
+    'chat',
+  )
 
   const refreshDocuments = useCallback(async () => {
     try {
@@ -72,6 +75,14 @@ function App() {
     },
     [],
   )
+
+  // References panel jumps within the currently open document — keep the doc,
+  // just move the viewer to the cited page (and drop any stale highlight).
+  const onJumpToReference = useCallback((page: number) => {
+    setTarget((prev) =>
+      prev ? { documentId: prev.documentId, filename: prev.filename, page } : prev,
+    )
+  }, [])
 
   const onOpenCitation = useCallback((
     citation: Citation,
@@ -166,6 +177,14 @@ function App() {
             </button>
             <button
               role="tab"
+              aria-selected={rightView === 'references'}
+              className={`column-tab${rightView === 'references' ? ' active' : ''}`}
+              onClick={() => setRightView('references')}
+            >
+              References
+            </button>
+            <button
+              role="tab"
               aria-selected={rightView === 'timeline'}
               className={`column-tab${rightView === 'timeline' ? ' active' : ''}`}
               onClick={() => setRightView('timeline')}
@@ -184,6 +203,15 @@ function App() {
                 onOpenCitation={onOpenCitation}
               />
             </div>
+            {rightView === 'references' && (
+              <div className="column-pane">
+                <References
+                  documentId={target?.documentId ?? null}
+                  filename={target?.filename ?? null}
+                  onJump={onJumpToReference}
+                />
+              </div>
+            )}
             {rightView === 'timeline' && (
               <div className="column-pane">
                 <Timeline

@@ -1,0 +1,228 @@
+{
+  "branding": {
+    "colorScheme": "light",
+    "fonts": [
+      {
+        "family": "Tektur",
+        "role": "heading"
+      },
+      {
+        "family": "Platypi",
+        "role": "unknown"
+      }
+    ],
+    "colors": {
+      "primary": "#FFFAF0",
+      "secondary": "#E6E1D7",
+      "accent": "#FF1E00",
+      "background": "#FFFAF0",
+      "textPrimary": "#0A142D",
+      "link": "#0A142D"
+    },
+    "typography": {
+      "fontFamilies": {
+        "primary": "Tektur",
+        "heading": "Tektur"
+      },
+      "fontStacks": {
+        "heading": [
+          "sans-serif"
+        ],
+        "body": [
+          "sans-serif"
+        ],
+        "paragraph": [
+          "Tektur",
+          "sans-serif"
+        ]
+      },
+      "fontSizes": {
+        "h1": "12px",
+        "h2": "16px",
+        "body": "16px"
+      }
+    },
+    "spacing": {
+      "baseUnit": 10,
+      "borderRadius": "0px"
+    },
+    "components": {
+      "input": {
+        "background": "#FFFAF0",
+        "textColor": "#0A142D",
+        "borderColor": null,
+        "borderRadius": "8px",
+        "borderRadiusCorners": {
+          "topLeft": "8px",
+          "topRight": "8px",
+          "bottomRight": "8px",
+          "bottomLeft": "8px"
+        },
+        "shadow": "none"
+      },
+      "buttonPrimary": {
+        "background": "#FF1E00",
+        "textColor": "#FFFFFF",
+        "borderRadius": "8px",
+        "borderRadiusCorners": {
+          "topLeft": "8px",
+          "topRight": "8px",
+          "bottomRight": "8px",
+          "bottomLeft": "8px"
+        },
+        "shadow": "none"
+      },
+      "buttonSecondary": {
+        "background": "#FFFAF0",
+        "textColor": "#0000EE",
+        "borderRadius": "999px",
+        "borderRadiusCorners": {
+          "topLeft": "999px",
+          "topRight": "999px",
+          "bottomRight": "999px",
+          "bottomLeft": "999px"
+        },
+        "shadow": "none"
+      }
+    },
+    "images": {
+      "logo": "https://framerusercontent.com/images/ogQQmQC4Eh1RCmOW4FEgozQZbu0.png?width=3334&height=3334",
+      "favicon": "https://framerusercontent.com/images/B2hrrDsRIfUIhL15zzPxEIuXOfE.svg",
+      "ogImage": "https://framerusercontent.com/assets/YxldvlVYdHBKChJhy8iXzcTIj4.jpg",
+      "logoHref": "./"
+    },
+    "__llm_logo_reasoning": {
+      "selectedIndex": 0,
+      "reasoning": "Selected #0 because it is visible, located in the header, and links to the homepage, which are strong indicators of the main brand logo.",
+      "confidence": 0.9,
+      "source": "llm"
+    },
+    "__llm_button_reasoning": {
+      "primary": {
+        "index": 1,
+        "text": "Prenumerera",
+        "reasoning": "Button #1 has a vibrant red/orange color (#FF1E00) which stands out as the primary call-to-action. The text 'Prenumerera' suggests a subscription action, making it a strong candidate for the primary CTA."
+      },
+      "secondary": {
+        "index": 3,
+        "text": "Läs berättelsen",
+        "reasoning": "Button #3 has a different background color (#FFFAF0) and offers a secondary action 'Läs berättelsen', which is less prominent than the primary CTA."
+      },
+      "confidence": 0.95
+    },
+    "personality": {
+      "tone": "modern",
+      "energy": "medium",
+      "targetAudience": "construction professionals and enthusiasts"
+    },
+    "designSystem": {
+      "framework": "custom",
+      "componentLibrary": ""
+    },
+    "confidence": {
+      "buttons": 0.95,
+      "colors": 0.9,
+      "overall": 0.925
+    },
+    "__llm_metadata": {
+      "logoSelection": {
+        "llmCalled": true,
+        "llmSucceeded": true,
+        "finalSource": "llm",
+        "rawLogoSelection": {
+          "selectedLogoIndex": 0,
+          "selectedLogoReasoning": "Selected #0 because it is visible, located in the header, and links to the homepage, which are strong indicators of the main brand logo.",
+          "confidence": 0.9
+        }
+      },
+      "buttonClassification": {
+        "llmCalled": true,
+        "llmSucceeded": true
+      }
+    }
+  },
+  "metadata": {
+    "language": "sv-SE",
+    "ogTitle": "Bygg med Brickanta",
+    "og:type": "website",
+    "framer-html-plugin": "disable",
+    "twitter:description": "Agentisk AI för Samhällsbyggare",
+    "framer-search-index-fallback": "https://framerusercontent.com/sites/40N2Tgqd9UvmyNTdcPQUzj/searchIndex-nsMVDCsyvtzc.json",
+    "viewport": [
+      "width=device-width",
+      "width=device-width, initial-scale=1",
+      "width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    ],
+    "ogDescription": "Agentisk AI för Samhällsbyggare",
+    "og:image": "https://framerusercontent.com/assets/YxldvlVYdHBKChJhy8iXzcTIj4.jpg",
+    "framer-search-index": "https://framerusercontent.com/sites/40N2Tgqd9UvmyNTdcPQUzj/searchIndex-yON2jJ4av0en.json",
+    "twitter:title": "Bygg med Brickanta",
+    "robots": "max-image-preview:large",
+    "og:url": "https://www.brickanta.com/sv/",
+    "generator": "Framer 7affe85",
+    "ogUrl": "https://www.brickanta.com/sv/",
+    "color-scheme": "light dark",
+    "twitter:image": "https://framerusercontent.com/assets/YxldvlVYdHBKChJhy8iXzcTIj4.jpg",
+    "og:description": "Agentisk AI för Samhällsbyggare",
+    "title": "Bygg med Brickanta",
+    "ogImage": "https://framerusercontent.com/assets/YxldvlVYdHBKChJhy8iXzcTIj4.jpg",
+    "twitter:card": "summary_large_image",
+    "og:title": "Bygg med Brickanta",
+    "description": "Agentisk AI för Samhällsbyggare",
+    "favicon": "https://framerusercontent.com/images/B2hrrDsRIfUIhL15zzPxEIuXOfE.svg",
+    "scrapeId": "019eeb54-074b-745c-bfa7-35b499a0dbfe",
+    "sourceURL": "https://www.brickanta.com/sv/",
+    "url": "https://www.brickanta.com/sv/",
+    "statusCode": 200,
+    "contentType": "text/html",
+    "timezone": "America/New_York",
+    "proxyUsed": "basic",
+    "indexId": "aa9f67de-0803-4ce4-85f7-b1dd1780114d",
+    "creditsUsed": 1,
+    "concurrencyLimited": false
+  },
+  "images": [
+    "https://framerusercontent.com/images/5QMUcUOex2nqqTOLJNkf8BLXA.jpg?width=4134&height=4134",
+    "https://framerusercontent.com/images/uGivXOkw4rXSyjCTe4d52nhbCI.png?width=400&height=276",
+    "https://framerusercontent.com/images/Sazv8nt8EXjx0IAjOqrq3OAIlA.png?width=1200&height=304",
+    "https://framerusercontent.com/images/VwCddrzGvCdhIAR7S6ckBWk6XFk.jpg?width=1556&height=1156",
+    "data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 xmlns:xlink=%22http://www.w3.org/1999/xlink%22 viewBox=%220 0 307.062 56.625%22 overflow=%22visible%22><g><path d=%22M 175.26 9.45 L 221.721 9.45 L 229.827 15.825 L 229.827 47.25 L 222.096 47.25 L 222.096 16.5 L 206.409 16.5 L 206.409 47.25 L 198.678 47.25 L 198.678 16.5 L 182.991 16.5 L 182.991 47.25 L 175.26 47.25 Z M 265.78 47.25 L 265.78 40.2 L 242.362 40.2 L 242.362 33.225 L 268.182 30.75 L 268.182 15.825 L 260.076 9.45 L 244.388 9.45 L 234.556 15.825 L 234.556 40.8 L 242.662 47.175 L 265.78 47.175 Z M 242.362 16.425 L 260.301 16.425 L 260.301 24.975 L 242.362 26.175 Z M 299.256 9.45 L 282.218 9.45 L 272.385 15.825 L 272.385 40.8 L 280.491 47.175 L 307.062 47.175 L 307.062 0 L 299.256 0 Z M 299.256 40.275 L 280.191 40.275 L 280.191 16.5 L 299.256 16.5 Z M 35.953 19.5 L 35.953 6.375 L 27.846 0 L 0 0 L 0 47.25 L 27.471 47.25 L 37.304 40.875 L 37.304 25.35 L 32.65 21.675 Z M 7.806 6.975 L 27.997 6.975 L 27.997 18.9 L 7.806 18.9 Z M 29.348 40.275 L 7.806 40.275 L 7.806 25.95 L 29.273 25.95 L 29.273 40.275 Z M 90.52 9.45 L 80.687 15.825 L 80.687 33.825 L 88.793 40.2 L 106.882 40.2 L 106.882 50.175 L 85.941 50.175 L 85.941 56.55 L 105.832 56.55 L 114.763 50.775 L 114.763 9.45 L 90.595 9.45 Z M 106.882 33.225 L 88.493 33.225 L 88.493 16.5 L 106.882 16.5 Z M 70.479 9.45 L 63.424 33.225 L 54.492 33.225 L 47.136 9.45 L 39.18 9.45 L 48.938 40.275 L 61.547 40.275 L 58.545 50.25 L 43.083 50.25 L 43.083 56.625 L 64.174 56.625 L 78.36 9.45 Z M 129.325 9.375 L 119.492 15.75 L 119.492 33.75 L 127.598 40.125 L 145.687 40.125 L 145.687 50.1 L 124.746 50.1 L 124.746 56.475 L 144.637 56.475 L 153.568 50.7 L 153.568 9.375 L 129.4 9.375 Z M 145.687 33.15 L 127.298 33.15 L 127.298 16.425 L 145.687 16.425 Z%22 fill=%22rgb(10,20,45",
+    "https://framerusercontent.com/images/cvfuMlWGpqDR7xeNYrf0HuNig.svg?width=526&height=147",
+    "https://i.ytimg.com/vi_webp/7_q_pl4TTXw/maxresdefault.webp",
+    "https://framerusercontent.com/images/hAfJbJCRZE9bkJ0ivCvL5xLItug.png?width=3606&height=797",
+    "https://framerusercontent.com/images/iVKl3M2ShvM22SpGmL9xJe3WEBc.png?width=1550&height=1067",
+    "https://framerusercontent.com/images/weheW75sWKbvsEOg6Cw9FgQtdo.jpg?width=4134&height=4134",
+    "https://framerusercontent.com/images/HDEZxLejx0eRu06d9X4M2wZ4c.png?width=1772&height=361",
+    "https://framerusercontent.com/images/jLcSXUhddvIWdgzPpiuIWHrKUX8.jpg?width=4500&height=3000",
+    "https://framerusercontent.com/images/TCmJhfpZfJce3OQju1Zo6Xe3KA.jpg?width=3333&height=1958",
+    "https://framerusercontent.com/images/5FYO2sQYQG3RsGY2e8E0EJ89XE0.png?width=2048&height=1536",
+    "https://framerusercontent.com/images/yqYzZ9IDfRhLIThRwmxvjqrNJIw.png?width=2210&height=527",
+    "https://framerusercontent.com/images/qL0fcQ37JnLY8BVgJAy5l3a4fY.png?width=1099&height=373",
+    "https://framerusercontent.com/images/ccbJq5MX8RFEC904CGjvLDUTDY8.jpg?width=4284&height=5712",
+    "https://framerusercontent.com/images/RmmyJ8hLlJn8NgYaLaPg66HatZo.png?width=900&height=257",
+    "data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 xmlns:xlink=%22http://www.w3.org/1999/xlink%22 viewBox=%220 0 296.479 47.25%22 overflow=%22visible%22><g><path d=%22M 35.878 19.5 L 35.878 6.375 L 27.771 0 L 0 0 L 0 47.25 L 27.471 47.25 L 37.304 40.875 L 37.304 25.35 L 32.65 21.675 L 35.953 19.5 Z M 7.806 6.975 L 27.997 6.975 L 27.997 18.9 L 7.806 18.9 Z M 29.273 40.275 L 7.806 40.275 L 7.806 25.95 L 29.273 25.95 Z M 41.582 15.825 L 41.582 47.25 L 49.388 47.25 L 49.388 16.5 L 66.726 16.5 L 66.726 9.45 L 51.415 9.45 Z M 71.755 0 L 79.561 0 L 79.561 6.975 L 71.755 6.975 Z M 71.755 9.45 L 79.561 9.45 L 79.561 47.25 L 71.755 47.25 Z M 84.44 15.825 L 84.44 40.275 L 93.372 47.25 L 115.664 47.25 L 115.664 40.2 L 92.321 40.2 L 92.321 16.5 L 115.664 16.5 L 115.664 9.45 L 94.273 9.45 Z M 156.27 9.45 L 147.339 9.45 L 138.857 23.475 L 128.199 23.475 L 128.199 0 L 120.393 0 L 120.393 47.25 L 128.199 47.25 L 128.199 30.525 L 138.632 30.525 L 148.014 47.25 L 156.871 47.25 L 145.012 26.85 Z M 265.255 9.45 L 265.255 16.5 L 288.673 16.5 L 288.673 23.475 L 262.853 25.95 L 262.853 40.875 L 270.959 47.25 L 296.479 47.25 L 296.479 15.825 L 288.372 9.45 Z M 288.748 40.275 L 270.809 40.275 L 270.809 31.725 L 288.748 30.525 Z M 197.027 9.45 L 197.027 47.25 L 204.833 47.25 L 204.833 16.5 L 223.522 16.5 L 223.522 47.25 L 231.328 47.25 L 231.328 15.825 L 223.222 9.45 Z M 257.599 16.5 L 257.599 9.45 L 243.863 9.45 L 243.863 0 L 236.057 5.1 L 236.057 40.275 L 244.989 47.25 L 260 47.25 L 260 40.275 L 243.863 40.275 L 243.863 16.5 Z M 160.699 9.45 L 160.699 16.5 L 184.117 16.5 L 184.117 23.475 L 158.297 25.95 L 158.297 40.875 L 166.403 47.25 L 191.923 47.25 L 191.923 15.825 L 183.817 9.45 Z M 184.117 40.275 L 166.178 40.275 L 166.178 31.725 L 184.117 30.525 Z M 257.448 16.5 L 257.448 9.45 L 243.713 9.45 L 243.713 0 L 235.907 5.1 L 235.907 40.275 L 244.839 47.25 L 259.85 47.25 L 259.85 40.275 L 243.713 40.275 L 243.713 16.5 Z%22 fill=%22rgb(10,20,45",
+    "https://framerusercontent.com/images/y7LQ5bY3CESFEWu6c82Gniq8dUQ.jpg?width=4284&height=5712",
+    "https://framerusercontent.com/images/OMLlocHQGE5u6F103ZteYt0e9iw.jpg?width=3845&height=4284",
+    "https://framerusercontent.com/images/pVTNsP3tE8cFmMCk2EZs6PsLWnQ.png?width=932&height=927",
+    "https://framerusercontent.com/images/9NvXvDfnZ61ie4GZ45RH5sHYM.svg?width=537&height=104",
+    "https://framerusercontent.com/images/pW5QQqb3HqfMKqN5JTjlI7vRpIk.png?width=1630&height=391",
+    "https://framerusercontent.com/images/YKpUyK7peE9XsW7Bzv0JKB0DbTU.png?width=1959&height=367",
+    "https://framerusercontent.com/images/zp2UYMn4Eifjh3umXIbJejXq7A.jpg?width=1556&height=1156",
+    "https://framerusercontent.com/images/NksibbTrYXeT0jQIIPKpxiBIoM.jpg?width=1556&height=1156",
+    "https://framerusercontent.com/images/MvHVyUfr3V93SML1SnWTcGj0iUk.png?width=1099&height=373",
+    "https://framerusercontent.com/images/lxVclDE532gX68eHLLXHDaetRA.jpg?width=3672&height=4896",
+    "https://framerusercontent.com/images/ogQQmQC4Eh1RCmOW4FEgozQZbu0.png?width=3334&height=3334",
+    "https://framerusercontent.com/images/1TmanwMbepYeeqkwIOEeT0GDKs.jpg?width=4134&height=4134",
+    "https://framerusercontent.com/images/xCaPxGQuLxxNfwbY3HRaamWOsQ.png?width=921&height=885",
+    "data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 xmlns:xlink=%22http://www.w3.org/1999/xlink%22 viewBox=%220 0 45.635 66%22 overflow=%22visible%22><g><path d=%22M 29.798 0 L 0 19.35 L 0 31.65 L 15.912 44.1 L 45.635 24.75 L 45.635 12.45 Z%22 fill=%22rgb(255,30,0",
+    "https://framerusercontent.com/images/pVBEsR9Naj4d6VV1C6JanhzKRs.jpg?width=1556&height=1156",
+    "https://framerusercontent.com/images/K6ixtdk0IezKmX9VpAGRNlBPf1A.svg?width=1156&height=283",
+    "https://framerusercontent.com/images/PkwEjnBASFQGOyqGJVIma6VCoc4.png?width=3840&height=326",
+    "https://framerusercontent.com/images/mrtSN7CuTeLVUOyWa9WlQLv2AF4.png?width=900&height=257",
+    "https://framerusercontent.com/images/MSRbhEe336xyiGgax4kC0bjIZU.png?width=1920&height=1080",
+    "https://framerusercontent.com/images/rPic03dFDgKYEJ1LKryFaw3Xt8M.jpg?width=3333&height=1958",
+    "https://framerusercontent.com/images/A54C1AUr8WSuANIk38rdq1KqMI4.svg?width=493&height=88",
+    "https://framerusercontent.com/images/wZyj4zTHhk4pY5QEvpodCgZgU8U.svg?width=400&height=106",
+    "https://framerusercontent.com/images/yyPejv8IWzm82H32ppM5lMjX5Q.svg?width=517&height=82"
+  ]
+}

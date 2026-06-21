@@ -41,18 +41,26 @@ I prioritized **trust and verifiable answers** over backend breadth.
 - Python 3.12+
 - Node 18+ (22+ tested)
 - OpenAI API key
+- LlamaCloud API key (for PDF extraction via LlamaParse)
 
 ## Setup
 
-1. Create `.env` in the project root:
+1. Copy the env template and add your keys (never commit `.env`):
+
+```bash
+cp .env.example .env
+```
+
+Required variables:
 
 ```env
-OPENAI_API_KEY=your-key-here
-# optional (defaults match pre-built ffu.db):
-# CHAT_MODEL=gpt-4o
-# EMBED_MODEL=text-embedding-3-small
-# EMBED_DIM=1536
+OPENAI_API_KEY=your-openai-key-here
+LLAMA_CLOUD_API_KEY=your-llama-cloud-key-here
 ```
+
+See `.env.example` for optional model overrides.
+
+**If `.env` was ever committed or shared, rotate both keys immediately** at [OpenAI](https://platform.openai.com/api-keys) and [LlamaCloud](https://cloud.llamaindex.ai/).
 
 2. Place FFU documents (PDF and/or `.xlsx`) in `backend/data/` (or use the pre-built `backend/ffu.db` if included).
 
@@ -88,7 +96,10 @@ Example with Docker:
 
 ```bash
 docker build -t ffu-analyzer .
-docker run -p 8000:8000 -e OPENAI_API_KEY=... ffu-analyzer
+docker run -p 8000:8000 \
+  -e OPENAI_API_KEY=... \
+  -e LLAMA_CLOUD_API_KEY=... \
+  ffu-analyzer
 ```
 
 Serve the frontend `dist/` behind the same host (or set `BACKEND_URL` when building). The Vite dev proxy maps `/api` → backend.

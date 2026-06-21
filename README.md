@@ -4,7 +4,7 @@ Cited Q&A over Swedish construction tender packages. Every answer links to a sou
 
 **Live:** https://ffu-analyzer-main-production.up.railway.app/
 **Repo:** https://github.com/MorrisSimons/ffu-analyzer
-
+**Password** gg123
 ---
 
 ## What I built
@@ -42,11 +42,11 @@ I focused on trust over raw accuracy — an answer you can't verify isn't that u
 - Excel because the Anbudsformulär is how contractors actually price the job — leaving it unsearchable felt like the biggest gap.
 - Bumped the chat model to gpt-5.5 (reasoning) and switched LlamaParse to multimodal mode — quick wins for quality without touching the index.
 - Vision-based timeline: a model reads each page as an image and embeds the extracted dates directly into the PDF metadata. Storing it there means the timeline survives if the file is moved to another tool.
-- Added a ref search thing because i made a bet on thats how they are used for people to easily skip to the relevant parts of the document.
+- Added a **cross-references panel** — regex extraction of drawing codes and standards per document, so users can jump straight to the relevant section.
 - Added a timeline because i made a bet on the user wants to know whats ahead but also go back in "history" to look a things.
 - Added a @ tagger in the chat so you can ask question about specific documents just like cursor.
-- Added a upload function because that seems core to the product we are working with, plus added a dropdown field
-- Added some brickanta styling as well to the page to make it fit in with the brand.
+- Added **upload ingestion** (drag-and-drop on the Documents panel plus a browse/file-picker modal) because indexing your own tender package felt core to the product.
+- Applied [Brickanta](DESIGN.md) styling so the UI fits the brand.
 
 ---
 
@@ -54,7 +54,7 @@ I focused on trust over raw accuracy — an answer you can't verify isn't that u
 
 - KFU revision hierarchy is enforced in the system prompt only — a KFU chunk doesn't automatically outrank the original doc at retrieval time.
 - Quantity tables (`10.x` mängdbeskrivningar) are indexed as flattened text; row/column lookups in the 100+ col sheets are approximate.
-- Some time periods(timestamps in the timeline) get dubbel counted so a nice way to fix that prob just the prompt 
+- Timeline date extraction sometimes double-counts overlapping time periods; tightening the vision prompt would likely fix most cases.
 ---
 
 ## What's next
@@ -84,6 +84,8 @@ cd frontend && npm install && npm run dev
 ```
 
 Pre-built index ships as `backend/ffu.db` — no indexing wait on first run.
+
+**Note:** `ffu.db` is gitignored, so a fresh clone may show an empty app until you upload documents (drag-and-drop in the Documents panel) or obtain a pre-built index. If you're stuck after setup, [open an issue](https://github.com/MorrisSimons/ffu-analyzer/issues) or reach out to me on GitHub ([@MorrisSimons](https://github.com/MorrisSimons)).
 
 ---
 

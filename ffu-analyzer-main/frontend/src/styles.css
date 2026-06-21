@@ -119,6 +119,8 @@ textarea {
   display: flex;
   flex-direction: column;
   min-height: 0;
+  min-width: 0;
+  overflow: hidden;
   border-left: 1px solid var(--border);
   background: var(--surface);
 }
@@ -1134,6 +1136,9 @@ textarea {
 .column-pane {
   flex: 1;
   min-height: 0;
+  /* Without min-width:0 a flex item won't shrink below its content width,
+     letting wide rows (e.g. the filter chips) overflow past the column. */
+  min-width: 0;
   display: flex;
   flex-direction: column;
 }
@@ -1143,21 +1148,45 @@ textarea {
   padding: 14px 16px 24px;
 }
 
-.timeline-legend {
+.timeline-filter {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 6px;
   padding-bottom: 14px;
   margin-bottom: 6px;
   border-bottom: 1px solid var(--border);
 }
 
-.legend-item {
+.filter-chip {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
+  padding: 3px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
   font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: opacity 0.15s, background 0.15s, border-color 0.15s;
+}
+
+.filter-chip:hover {
+  border-color: var(--text-muted);
+}
+
+.filter-chip.off {
+  opacity: 0.5;
+  background: var(--surface-2);
   color: var(--text-muted);
+  text-decoration: line-through;
+}
+
+.filter-chip.off .legend-dot {
+  filter: grayscale(1);
+  opacity: 0.6;
 }
 
 .legend-dot {

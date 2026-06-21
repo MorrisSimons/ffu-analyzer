@@ -17,6 +17,12 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   so leaving it unsearchable left the most important document out of the package.
 - **Chat suggested prompts** — empty-state "Try:" examples are clickable preset
   buttons that send the question immediately (shown when documents are indexed).
+- **Timeline tag filter** — the legend is now interactive filter chips; every tag
+  is on by default except `Övrigt` and `Utredning`. Why: vision date extraction
+  surfaces many low-signal "other" and investigation dates (e.g. repeated
+  groundwater readings) that drowned out the real project milestones (anbud,
+  beslut, byggstart, besiktning). Defaulting those two off shows a clean milestone
+  timeline by default while keeping every date one click away — nothing is dropped.
 
 ### Changed
 - **Boost BM25 weight in hybrid RRF fusion** — keyword channel now contributes
@@ -45,6 +51,10 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   returned in `/process` and `/upload` as `failed: [...]` and surfaced in the
   upload error banner — a corrupt spreadsheet no longer disappears silently
   while the rest of the package indexes successfully.
+- **Timeline column overflow** — the right-column flex panes lacked `min-width: 0`,
+  so the new filter-chip row refused to shrink and pushed timeline content past
+  the 420px column edge ("outside the page"). Adding `min-width: 0` lets the chips
+  wrap inside the panel.
 
 ### Planned (out of scope)
 - Re-ranking

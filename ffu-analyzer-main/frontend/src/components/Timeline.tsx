@@ -36,6 +36,11 @@ const TAG_META: Record<string, { dot: string }> = {
 }
 const FALLBACK_DOT = '#78716c'
 
+// Tags shown in the filter, in display order. Everything is on by default
+// except the two noisy categories.
+const TAG_ORDER = ['Beslut', 'Deadline', 'Start', 'Anbud', 'Utredning', 'Övrigt']
+const DEFAULT_OFF = new Set(['Övrigt', 'Utredning'])
+
 type ParsedEvent = TimelineEvent & { _date: Date; _hasDay: boolean }
 
 type Props = {
@@ -47,6 +52,17 @@ export function Timeline({ hasIndex, onOpenEvent }: Props) {
   const [events, setEvents] = useState<ParsedEvent[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [activeTags, setActiveTags] = useState<Set<string>>(
+    () => new Set(TAG_ORDER.filter((t) => !DEFAULT_OFF.has(t))),
+  )
+
+  const toggleTag = (tag: string) =>
+    setActiveTags((prev) => {
+      const next = new Set(prev)
+      if (next.has(tag)) next.delete(tag)
+      else next.add(tag)
+      return next
+    })
 
   useEffect(() => {
     if (!hasIndex) {
@@ -76,10 +92,15 @@ export function Timeline({ hasIndex, onOpenEvent }: Props) {
     }
   }, [hasIndex])
 
+  const visibleEvents = useMemo(
+    () => events.filter((e) => activeTags.has(e.tag)),
+    [events, activeTags],
+  )
+
   const groups = useMemo(() => {
     const out: { key: string; label: string; events: ParsedEvent[] }[] = []
     let lastKey = ''
-    for (const ev of events) {
+    for (const ev of visibleEvents) {
       const key = `${ev._date.getFullYear()}-${ev._date.getMonth()}`
       if (key !== lastKey) {
         const month = MONTHS_SV[ev._date.getMonth()]
@@ -93,25 +114,26 @@ export function Timeline({ hasIndex, onOpenEvent }: Props) {
       out[out.length - 1].events.push(ev)
     }
     return out
-  }, [events])
+  }, [visibleEvents])
 
   const docCount = useMemo(
-    () => new Set(events.map((e) => e.document_id)).size,
-    [events],
+    () => new Set(visibleEvents.map((e) => e.document_id)).size,
+    [visibleEvents],
   )
 
-  const legendTags = useMemo(() => {
+  // Tags actually present in the data, in display order — these are filterable.
+  const filterTags = useMemo(() => {
     const present = new Set(events.map((e) => e.tag))
-    return Object.keys(TAG_META).filter((t) => present.has(t))
+    return TAG_ORDER.filter((t) => present.has(t))
   }, [events])
 
   return (
     <section className="panel">
       <div className="panel-header">
         <span>Timeline</span>
-        {events.length > 0 && (
-          <span className="count-badge" title={`${events.length} dates across ${docCount} documents`}>
-            {events.length} · {docCount} dok
+        {visibleEvents.length > 0 && (
+          <span className="count-badge" title={`${visibleEvents.length} dates across ${docCount} documents`}>
+            {visibleEvents.length} · {docCount} dok
           </span>
         )}
       </div>
@@ -128,15 +150,27 @@ export function Timeline({ hasIndex, onOpenEvent }: Props) {
           <div className="empty">No tagged dates found in the documents.</div>
         ) : (
           <div className="timeline">
-            <div className="timeline-legend">
-              {legendTags.map((tag) => (
-                <span key={tag} className="legend-item">
-                  <span className="legend-dot" style={{ background: TAG_META[tag].dot }} />
-                  {tag}
-                </span>
-              ))}
+            <div className="timeline-filter" role="group" aria-label="Filter by tag">
+              {filterTags.map((tag) => {
+                const on = activeTags.has(tag)
+                return (
+                  <button
+                    key={tag}
+                    type="button"
+                    className={`filter-chip${on ? '' : ' off'}`}
+                    aria-pressed={on}
+                    onClick={() => toggleTag(tag)}
+                  >
+                    <span className="legend-dot" style={{ background: TAG_META[tag]?.dot ?? FALLBACK_DOT }} />
+                    {tag}
+                  </button>
+                )
+              })}
             </div>
 
+            {visibleEvents.length === 0 ? (
+              <div className="empty">No events match the selected tags.</div>
+            ) : (
             <div className="timeline-track">
               {groups.map((group) => (
                 <div key={group.key} className="timeline-group">
@@ -181,6 +215,7 @@ export function Timeline({ hasIndex, onOpenEvent }: Props) {
                 </div>
               ))}
             </div>
+            )}
           </div>
         )}
       </div>

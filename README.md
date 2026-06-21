@@ -46,6 +46,7 @@ I focused on trust over raw accuracy — an answer you can't verify isn't that u
 - Added a timeline because i made a bet on the user wants to know whats ahead but also go back in "history" to look a things.
 - Added a @ tagger in the chat so you can ask question about specific documents just like cursor.
 - Added a upload function because that seems core to the product we are working with, plus added a dropdown field
+- Added some brickanta styling as well to the page to make it fit in with the brand.
 
 ---
 

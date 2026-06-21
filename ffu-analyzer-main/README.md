@@ -35,14 +35,13 @@ Base app gave me: streaming chat, PDF viewer, citation cards. I shipped on top:
 
 ## Why
 
-Trust over accuracy. An unverifiable answer is worthless regardless of how correct it is.
+I focused on trust over raw accuracy — an answer you can't verify isn't that useful even if it happens to be right.
 
-- Hybrid search because Swedish FFU docs are code-heavy — embeddings smear `CEC.42` into nearby concepts; BM25 treats it as a token.
-- Highlighting because clicking a citation and landing on the exact line is the whole point.
-- Excel because the Anbudsformulär is how contractors price the job — leaving it unsearchable was the biggest gap in the base app.
-- Bump up model on both embedding and model because we care about more quality and this is the simplest fastest way
-- I change to llama parse: some what better and handling more complex pdfs
-- I added a vision model that goes through new documents adds timeline meta data to the pdfs that the timeline feature can then view, (why save it here: if we want to export the files to another use they can load the same timeline.) - Image-only pages — LlamaParse runs with `use_vendor_multimodal_model=True` (GPT-4o per page), so scanned/image-only pages are extracted via vision rather than the text layer alone.
+- Hybrid search because Swedish FFU docs are code-heavy — embeddings tend to blur exact codes like `CEC.42` into nearby concepts; BM25 treats them as tokens and doesn't.
+- Highlighting because getting to the exact line in the source felt more valuable than marginal answer quality improvements.
+- Excel because the Anbudsformulär is how contractors actually price the job — leaving it unsearchable felt like the biggest gap.
+- Bumped the chat model to gpt-5.5 (reasoning) and switched LlamaParse to multimodal mode — quick wins for quality without touching the index.
+- Vision-based timeline: a model reads each page as an image and embeds the extracted dates directly into the PDF metadata. Storing it there means the timeline survives if the file is moved to another tool.
 
 
 
@@ -57,25 +56,15 @@ Trust over accuracy. An unverifiable answer is worthless regardless of how corre
 
 ## What's next
 
-- Auto sorter of the documents. The user just drops down PDFs and then PDF suggest the name of folder, any dates, what type of document and then what project it belongs to and auto sorts it in a nice way.
+- **Auto document sorter** — drop in a folder of PDFs and let the model suggest names, dates, document types, and which project they belong to, then sort them automatically.
 
+- **Evals** — I didn't set up any formal evals, but they'd be the right next step for tuning retrieval and highlighting. The shape I'd go for: a golden set of questions each mapped to the expected source document and page. If retrieval surfaces the right chunk, the answer quality follows. For highlighting specifically, I'd measure what share of the correct passage got highlighted per citation.
 
-- Evals: i did not really do any evals, but if i where to optimize the rag part or high lighter even future i would like to set up some proper evals to continue improving the accuracy.
+- **Deeper cross-document linking** — the chat agent currently retrieves chunks independently; connecting related sections across documents (e.g. a KFU clause that modifies a specific item in the original spec) could give much richer answers.
 
-Example of an eval would be
+- **Revision handling** — cleaner instructions for when multiple versions of the same document exist, ideally enforced at retrieval level rather than just in the prompt.
 
-Question: What does the documents say about xyz, we connect that question to the documents (context/answer) the model needs to answer the question for example pdf 1 and 2 at page xyz. If the model gets the document (the right context) then it should be better at answer the question correctly 
-
-(If you want to optimize even deeper) For highlighter i would create and benchmark to see what pdf, what page and then also how much of the "correct" chunk did it highlight
-
-These evals are great as you develop your solutions as it give you mental clarity of the effect your changes has (Eval based development).
-
-
-- You can probably CROSS connect the documents even more to give the chat agent to dig deeper to more information about the topic.
-
-- Some more instructions on how to handle revisions and changes when you have multiple of the same document.
-
-- i did not put any focus on scalability so that would have been a good thing to work on. 
+- **Scalability** — SQLite and in-memory embeddings work fine at demo scale but would need rethinking for a multi-project, multi-user setup.
 ---
 
 ## Setup

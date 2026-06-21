@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Iterable
 
 import numpy as np
-import pymupdf4llm
+from llama_parse import LlamaParse
 from dotenv import load_dotenv
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -24,6 +24,7 @@ logger = logging.getLogger(__name__)
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
 CHAT_MODEL = os.environ.get("CHAT_MODEL", "gpt-4o")
+HIGHLIGHT_MODEL = os.environ.get("HIGHLIGHT_MODEL", "gpt-4o-mini")
 EMBED_MODEL = os.environ.get("EMBED_MODEL", "text-embedding-3-small")
 MAX_CHUNK_CHARS = 2000
 TOP_K = 10
@@ -74,11 +75,6 @@ def init_db() -> None:
             content='chunks',
             content_rowid='id',
             tokenize="unicode61 remove_diacritics 0"
-        );
-        CREATE TABLE IF NOT EXISTS meta (
-            key TEXT PRIMARY KEY,
-            value TEXT NOT NULL,
-            updated_at INTEGER NOT NULL DEFAULT (unixepoch())
         );
         """
     )
@@ -155,15 +151,52 @@ def split_page(text: str, max_chars: int = MAX_CHUNK_CHARS) -> list[str]:
     return [p for p in parts if len(p.strip()) >= MIN_CHUNK_CHARS]
 
 
+def _pdf_page_count(pdf_path: Path) -> int:
+    from pypdf import PdfReader
+
+    return len(PdfReader(str(pdf_path)).pages)
+
+
+def _pypdf_page_texts(pdf_path: Path) -> list[str]:
+    from pypdf import PdfReader
+
+    reader = PdfReader(str(pdf_path))
+    return [(page.extract_text() or "").strip() for page in reader.pages]
+
+
 def extract_pages(pdf_path: Path) -> list[str]:
-    """Return per-page markdown text for a PDF."""
-    pages = pymupdf4llm.to_markdown(
-        str(pdf_path),
-        page_chunks=True,
-        ignore_images=True,
-        ignore_graphics=True,
+    """Return per-page markdown text for a PDF using LlamaParse."""
+    expected_pages = _pdf_page_count(pdf_path)
+
+    parser = LlamaParse(
+        result_type="markdown",
+        verbose=True,
     )
-    return [p.get("text", "") for p in pages]
+    documents = parser.load_data(str(pdf_path))
+    pages = [doc.text for doc in documents]
+
+    if len(pages) == expected_pages:
+        return pages
+
+    if len(pages) == 1 and expected_pages > 1:
+        combined = pages[0]
+        for separator in ("\f", "\n---\n"):
+            parts = [part.strip() for part in combined.split(separator) if part.strip()]
+            if len(parts) == expected_pages:
+                logger.info(
+                    f"{pdf_path.name}: split collapsed LlamaParse output into "
+                    f"{expected_pages} pages"
+                )
+                return parts
+
+    if len(pages) != expected_pages:
+        logger.warning(
+            f"{pdf_path.name}: LlamaParse returned {len(pages)} pages, "
+            f"PDF has {expected_pages}; falling back to pypdf extraction"
+        )
+        return _pypdf_page_texts(pdf_path)
+
+    return pages[:expected_pages]
 
 
 def embed_batch(texts: list[str], max_retries: int = 5) -> np.ndarray:
@@ -278,7 +311,6 @@ def write_index(
                 (doc_ids[doc_idx], page, chunk_idx, content, emb),
             )
         rebuild_fts()
-        db.execute("DELETE FROM meta WHERE key = 'extract'")
         db.commit()
     except Exception:
         db.rollback()
@@ -536,126 +568,154 @@ def get_chunk(chunk_id: int):
     return dict(row)
 
 
-EXTRACT_RETRIEVAL_QUERIES = [
-    "anbudsdag deadline AFB.31 submission deadline Tendsign anbudsöppning",
-    "beställare uppdragsgivare Ekalund Industriområde contracting authority",
-    "projektbeskrivning omfattning Ekalund exploatering scope entreprenad",
-    "risk geoteknik miljö KFU revision conflict avsteg ansvar",
-]
+def _page_text(document_id: int, page: int) -> str:
+    rows = db.execute(
+        """
+        SELECT content FROM chunks
+        WHERE document_id = ? AND page = ?
+        ORDER BY chunk_index
+        """,
+        (document_id, page),
+    ).fetchall()
+    return "\n\n".join(r["content"] for r in rows)
 
 
-def _dedupe_chunks(chunks: list[dict]) -> list[dict]:
-    seen: set[int] = set()
-    out: list[dict] = []
-    for c in chunks:
-        cid = c["chunk_id"]
-        if cid in seen:
-            continue
-        seen.add(cid)
-        out.append(c)
-    return out
+def _normalize_for_match(text: str) -> str:
+    text = re.sub(r"<br\s*/?>", " ", text, flags=re.I)
+    text = re.sub(r"\*\*", "", text)
+    text = text.replace("\u00ad", "")
+    text = re.sub(r"\s+", " ", text).strip().lower()
+    return text
 
 
-def run_extract(force: bool = False) -> dict:
-    """Build or return cached key-info summary for the indexed FFU package."""
-    if not force:
-        row = db.execute("SELECT value FROM meta WHERE key = 'extract'").fetchone()
-        if row:
-            return json.loads(row["value"])
+def _span_in_page(span: str, page_text: str) -> bool:
+    if span.strip() and span.strip() in page_text:
+        return True
+    return _normalize_for_match(span) in _normalize_for_match(page_text)
 
-    chunk_count = db.execute("SELECT COUNT(*) AS n FROM chunks").fetchone()["n"]
-    if chunk_count == 0:
-        return {"status": "empty", "message": "No indexed documents. Upload or process PDFs first."}
 
-    pooled: list[dict] = []
-    for q in EXTRACT_RETRIEVAL_QUERIES:
-        pooled.extend(retrieve(q, top_k=6))
-    sources = _dedupe_chunks(pooled)[:24]
+_highlight_cache: dict[str, tuple[list[str], float]] = {}
+HIGHLIGHT_CACHE_TTL = 3600
 
-    sources_block = "\n\n".join(
-        f"[{i + 1}] {c['filename']} (page {c['page']}, doc_id {c['document_id']})\n{c['content'][:1200]}"
-        for i, c in enumerate(sources)
-    )
+STOP_WORDS = {
+    "som", "och", "för", "ska", "vid", "det", "den", "med", "till", "från",
+    "eller", "alla", "vara", "inte", "efter", "innan", "under", "the", "and",
+    "for", "that", "with", "måste", "skall",
+}
 
-    prompt = (
-        "Extract key procurement facts from the Swedish FFU sources below. "
-        "Return ONLY valid JSON with this exact shape:\n"
-        "{\n"
-        '  "submission_deadline": {"value": string|null, "source_index": number|null},\n'
-        '  "contracting_authority": {"value": string|null, "source_index": number|null},\n'
-        '  "project_summary": {"value": string|null, "source_index": number|null},\n'
-        '  "key_risks": [{"text": string, "source_index": number}]\n'
-        "}\n"
-        "Use source_index (1-based) from the bracketed sources. "
-        "If unknown, use null for value and source_index. "
-        "key_risks: 0-4 items contractors should verify (geotech, revisions, scope). "
-        "Prefer KFU revisions over originals when they conflict.\n\n"
-        f"SOURCES:\n{sources_block}"
-    )
+
+def _sig_words(text: str) -> set[str]:
+    text = _normalize_for_match(text)
+    return {
+        w for w in text.split()
+        if len(w) >= 5 and w not in STOP_WORDS
+    }
+
+
+def _word_overlap(a: str, b: str) -> float:
+    words_a = _sig_words(a)
+    if not words_a:
+        return 0.0
+    words_b = _sig_words(b)
+    return sum(1 for w in words_a if w in words_b) / len(words_a)
+
+
+def _sentences(text: str) -> list[str]:
+    parts: list[str] = []
+    for sentence in re.split(r"(?<=[.!?])\s+", text):
+        sentence = re.sub(r"\s+", " ", sentence).strip()
+        if len(sentence) >= 25:
+            parts.append(sentence)
+    return parts
+
+
+def _fallback_sentence(page_text: str, context: str) -> list[str]:
+    if not context.strip() or not page_text.strip():
+        return []
+    scored = [(s, _word_overlap(context, s)) for s in _sentences(page_text)]
+    scored.sort(key=lambda item: item[1], reverse=True)
+    if not scored or scored[0][1] < 0.55:
+        return []
+    return [scored[0][0]]
+
+
+def _highlight_cache_key(
+    chunk_id: int, context: str, question: str, page_text: str = ""
+) -> str:
+    page_sig = hash((len(page_text), page_text[:256], page_text[-256:]))
+    return f"{chunk_id}:{hash(context)}:{hash(question)}:{page_sig}"
+
+
+@app.post("/highlights")
+def get_highlights(body: dict):
+    chunk_id = body.get("chunk_id")
+    context = (body.get("context") or "").strip()
+    question = (body.get("question") or "").strip()
+    client_page_text = (body.get("page_text") or "").strip()
+    if not chunk_id:
+        raise HTTPException(status_code=400, detail="chunk_id is required")
+
+    row = db.execute(
+        """
+        SELECT chunks.id, chunks.page, chunks.content,
+               documents.id AS document_id, documents.filename
+        FROM chunks
+        JOIN documents ON documents.id = chunks.document_id
+        WHERE chunks.id = ?
+        """,
+        (chunk_id,),
+    ).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="Chunk not found")
+
+    corpus = client_page_text or _page_text(row["document_id"], row["page"])
+    cache_key = _highlight_cache_key(chunk_id, context, question, corpus)
+    cached = _highlight_cache.get(cache_key)
+    if cached and time.time() - cached[1] < HIGHLIGHT_CACHE_TTL:
+        return {"spans": cached[0]}
+
+    if not corpus.strip():
+        _highlight_cache[cache_key] = ([], time.time())
+        return {"spans": []}
+
+    cited = context or row["content"][:500]
+    page_for_prompt = corpus[:8000]
+    prompt = f"""Pick 1-3 short passages to highlight in a PDF page.
+
+Question: {question or "N/A"}
+Cited claim: {cited}
+
+Copy passages VERBATIM from the page text below.
+Each passage must appear exactly in the page text.
+Return ONLY passages that directly support the cited claim.
+Do NOT include unrelated sections or whole paragraphs unless every sentence supports the claim.
+
+PAGE TEXT:
+{page_for_prompt}
+
+JSON: {{"spans": ["..."]}}"""
 
     try:
         resp = client.chat.completions.create(
-            model=CHAT_MODEL,
+            model=HIGHLIGHT_MODEL,
             messages=[{"role": "user", "content": prompt}],
             response_format={"type": "json_object"},
+            temperature=0,
+            max_tokens=350,
         )
         raw = json.loads(resp.choices[0].message.content or "{}")
+        spans = [s.strip() for s in raw.get("spans", []) if isinstance(s, str) and s.strip()]
     except Exception as e:
-        logger.error(f"Extract LLM failed: {e}")
-        return {"status": "error", "message": str(e)}
+        logger.warning(f"Highlight model failed for chunk {chunk_id}: {e}")
+        spans = []
 
-    def attach(field: dict | None) -> dict | None:
-        if not field or not isinstance(field, dict):
-            return None
-        idx = field.get("source_index")
-        out = {"value": field.get("value")}
-        if isinstance(idx, int) and 1 <= idx <= len(sources):
-            s = sources[idx - 1]
-            out.update(
-                {
-                    "document_id": s["document_id"],
-                    "filename": s["filename"],
-                    "page": s["page"],
-                }
-            )
-        return out
+    valid = [s for s in spans if _span_in_page(s, corpus)]
+    if not valid:
+        valid = _fallback_sentence(corpus, cited)
 
-    risks_out = []
-    for r in raw.get("key_risks") or []:
-        if not isinstance(r, dict) or not r.get("text"):
-            continue
-        item = {"text": r["text"]}
-        idx = r.get("source_index")
-        if isinstance(idx, int) and 1 <= idx <= len(sources):
-            s = sources[idx - 1]
-            item.update(
-                {
-                    "document_id": s["document_id"],
-                    "filename": s["filename"],
-                    "page": s["page"],
-                }
-            )
-        risks_out.append(item)
-
-    result = {
-        "status": "ok",
-        "submission_deadline": attach(raw.get("submission_deadline")),
-        "contracting_authority": attach(raw.get("contracting_authority")),
-        "project_summary": attach(raw.get("project_summary")),
-        "key_risks": risks_out,
-    }
-
-    db.execute(
-        "INSERT OR REPLACE INTO meta(key, value, updated_at) VALUES('extract', ?, ?)",
-        (json.dumps(result), int(time.time())),
-    )
-    db.commit()
-    return result
-
-
-@app.get("/extract")
-def extract(refresh: bool = False):
-    return run_extract(force=refresh)
+    valid = valid[:3]
+    _highlight_cache[cache_key] = (valid, time.time())
+    return {"spans": valid}
 
 
 @app.post("/chat/stream")

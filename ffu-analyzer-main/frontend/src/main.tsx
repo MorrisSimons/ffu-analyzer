@@ -1,39 +1,19 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Chat } from './components/Chat'
 import { DocumentList } from './components/DocumentList'
 import { PdfViewer } from './components/PdfViewer'
-import { getDocuments, getChunkContent, uploadDocuments } from './api'
+import { getDocuments, uploadDocuments } from './api'
+import { loadHighlights } from './utils/highlightCache'
+import { extractPageText } from './utils/pdfText'
 import type { Citation, DocumentSummary, ViewerTarget } from './types'
 
 function App() {
-  const mountCount = useRef(0)
   const [documents, setDocuments] = useState<DocumentSummary[]>([])
   const [target, setTarget] = useState<ViewerTarget>(null)
   const [processing, setProcessing] = useState(false)
   const [status, setStatus] = useState<string>('')
   const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
-    mountCount.current += 1
-    // #region agent log
-    fetch('http://127.0.0.1:7524/ingest/cc5a99cc-f95c-4f82-87bd-a7b52e597ff7',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'47a8df'},body:JSON.stringify({sessionId:'47a8df',location:'main.tsx:App.mount',message:'App mounted',data:{mountCount:mountCount.current},timestamp:Date.now(),hypothesisId:'H3'})}).catch(()=>{});
-    // #endregion
-
-    const onWindowError = (event: ErrorEvent) => {
-      // #region agent log
-      fetch('http://127.0.0.1:7524/ingest/cc5a99cc-f95c-4f82-87bd-a7b52e597ff7',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'47a8df'},body:JSON.stringify({sessionId:'47a8df',location:'main.tsx:window.error',message:'Uncaught window error',data:{message:event.message,filename:event.filename,lineno:event.lineno},timestamp:Date.now(),hypothesisId:'H5'})}).catch(()=>{});
-      // #endregion
-    }
-    window.addEventListener('error', onWindowError)
-    return () => window.removeEventListener('error', onWindowError)
-  }, [])
-
-  useEffect(() => {
-    // #region agent log
-    fetch('http://127.0.0.1:7524/ingest/cc5a99cc-f95c-4f82-87bd-a7b52e597ff7',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'47a8df'},body:JSON.stringify({sessionId:'47a8df',location:'main.tsx:target.effect',message:'Target state changed',data:{target},timestamp:Date.now(),hypothesisId:'H2'})}).catch(()=>{});
-    // #endregion
-  }, [target])
 
   const refreshDocuments = useCallback(async () => {
     try {
@@ -79,41 +59,39 @@ function App() {
     })
   }, [])
 
-  const onOpenCitation = useCallback((citation: Citation, contextText?: string) => {
-    // #region agent log
-    fetch('http://127.0.0.1:7524/ingest/cc5a99cc-f95c-4f82-87bd-a7b52e597ff7',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'47a8df'},body:JSON.stringify({sessionId:'47a8df',location:'main.tsx:onOpenCitation',message:'Citation click handler',data:{document_id:citation.document_id,page:citation.page,filename:citation.filename,index:citation.index,types:{document_id:typeof citation.document_id,page:typeof citation.page}},timestamp:Date.now(),hypothesisId:'H1'})}).catch(()=>{});
-    // #endregion
+  const onOpenCitation = useCallback((
+    citation: Citation,
+    contextText?: string,
+    question?: string,
+  ) => {
+    const requestId = citation.chunk_id
 
-    const setViewerTarget = (highlightText: string) => {
+    setTarget({
+      documentId: citation.document_id,
+      filename: citation.filename,
+      page: citation.page,
+      contextText,
+      highlightKey: requestId,
+      highlightPending: true,
+    })
+
+    void (async () => {
+      const page_text = await extractPageText(citation.document_id, citation.page)
+      const spans = await loadHighlights({
+        chunk_id: citation.chunk_id,
+        context: contextText,
+        question,
+        page_text,
+      })
       setTarget((prev) => {
-        if (
-          prev?.documentId === citation.document_id &&
-          prev.page === citation.page &&
-          prev.highlightKey === citation.chunk_id &&
-          prev.highlightText === highlightText &&
-          prev.contextText === contextText
-        ) {
-          return prev
-        }
+        if (prev?.highlightKey !== requestId) return prev
         return {
-          documentId: citation.document_id,
-          filename: citation.filename,
-          page: citation.page,
-          highlightText,
-          contextText,
-          highlightKey: citation.chunk_id,
+          ...prev,
+          highlightSpans: spans.length ? spans : undefined,
+          highlightPending: false,
         }
       })
-    }
-
-    const highlightText = citation.content || citation.excerpt
-    setViewerTarget(highlightText)
-
-    if (!citation.content) {
-      void getChunkContent(citation.chunk_id).then((content) => {
-        if (content) setViewerTarget(content)
-      })
-    }
+    })()
   }, [])
 
   return (

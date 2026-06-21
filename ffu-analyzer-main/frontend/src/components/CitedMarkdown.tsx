@@ -84,9 +84,6 @@ export const CitedMarkdown = memo(function CitedMarkdown({
                 className="inline-citation"
                 onClick={(e) => {
                   e.preventDefault()
-                  // #region agent log
-                  fetch('http://127.0.0.1:7524/ingest/cc5a99cc-f95c-4f82-87bd-a7b52e597ff7',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'47a8df'},body:JSON.stringify({sessionId:'47a8df',location:'CitedMarkdown.tsx:cite.click',message:'Citation button clicked',data:{citeIndex,href:href??null,document_id:cite.document_id,page:cite.page},timestamp:Date.now(),hypothesisId:'H7',runId:'post-fix-2'})}).catch(()=>{});
-                  // #endregion
                   onOpenCitation(
                     cite,
                     lineContext(processed, citeIndex) ??
@@ -110,9 +107,6 @@ export const CitedMarkdown = memo(function CitedMarkdown({
             className="md-link"
             onClick={(e: MouseEvent<HTMLAnchorElement>) => {
               e.preventDefault()
-              // #region agent log
-              fetch('http://127.0.0.1:7524/ingest/cc5a99cc-f95c-4f82-87bd-a7b52e597ff7',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'47a8df'},body:JSON.stringify({sessionId:'47a8df',location:'CitedMarkdown.tsx:md-link.click',message:'Markdown link clicked',data:{href:href??null},timestamp:Date.now(),hypothesisId:'H6',runId:'post-fix-2'})}).catch(()=>{});
-              // #endregion
               if (href && /^https?:\/\//i.test(href)) {
                 window.open(href, '_blank', 'noopener,noreferrer')
               }

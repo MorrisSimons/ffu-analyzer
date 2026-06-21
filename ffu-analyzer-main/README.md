@@ -2,20 +2,22 @@
 
 Cited Q&A over Swedish construction tender documents (förfrågningsunderlag).
 
+
+- https://cursor.com/dashboard/shared-canvases?shareId=canvas-sf62ms2QyiSyuUE9xKH0Iv-T
+
 ## What I built
 
 Contractors submitting bids on Swedish construction tenders receive packages of 30+ PDFs. They spend hours manually finding deadlines, requirements, and risks before they can price anything.
 
-This tool reads the entire FFU package and **surfaces what matters before you ask a single question** — deadline, contracting authority, scope, and key risks in a summary panel on load. Follow-up questions go through a cited chat: every AI claim links to its source document and page, because contractors cannot submit bids on information they can't verify.
+This tool reads the entire FFU package and answers questions through a cited chat: every AI claim links to its source document and page, because contractors cannot submit bids on information they can't verify.
 
-**Core loop:** open app → see key info → ask a question → click a citation → PDF opens at the exact page.
+**Core loop:** ask a question → get a cited answer → click a citation → PDF opens at the exact page.
 
 ## Why I chose this
 
-I prioritized **trust and the AI-native briefing moment** over backend breadth.
+I prioritized **trust and verifiable answers** over backend breadth.
 
 - **Source linking first.** Better RAG makes answers slightly more accurate, but an unverifiable answer is worthless regardless of accuracy. Trust is the product.
-- **Proactive extraction over more chat features.** The info panel is the differentiator — the AI reads first, the human verifies and decides.
 - **Hybrid search (vector + BM25)** because Swedish tender docs rely on exact codes (`AFB.31`, `CEC.42`, `AMA BCB.11`) that pure embeddings blur. Implemented with SQLite FTS5 + Reciprocal Rank Fusion — no extra services.
 - **Cut:** evaluation harness, auth, xlsx indexing, vision/OCR, full revision hierarchy in retrieval (prompt-only for now).
 
@@ -95,5 +97,4 @@ Serve the frontend `dist/` behind the same host (or set `BACKEND_URL` when build
 ```
 PDF → pymupdf4llm → chunks → embeddings + FTS5 index
 Query → hybrid retrieve (cosine + BM25, RRF) → top-K chunks → gpt-4o → streamed answer + citations
-GET /extract → targeted retrievals → structured summary (cached in SQLite)
 ```

@@ -2,6 +2,7 @@ fastapi
 uvicorn
 openai
 numpy
-pymupdf4llm
+llama-parse
 python-dotenv
 python-multipart
+pypdf

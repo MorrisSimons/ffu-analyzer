@@ -28,5 +28,7 @@ export type ViewerTarget = {
   page: number
   highlightText?: string
   contextText?: string
+  highlightSpans?: string[]
+  highlightPending?: boolean
   highlightKey?: number
 } | null

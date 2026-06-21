@@ -30,6 +30,22 @@ export async function getChunkContent(chunkId: number): Promise<string | null> {
   return data.content ?? null
 }
 
+export async function fetchHighlights(body: {
+  chunk_id: number
+  context?: string
+  question?: string
+  page_text?: string
+}): Promise<string[]> {
+  const res = await fetch('/api/highlights', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  if (!res.ok) return []
+  const data = (await res.json()) as { spans?: string[] }
+  return data.spans ?? []
+}
+
 export type StreamEvents = {
   onCitations?: (citations: Citation[]) => void
   onToken?: (token: string) => void

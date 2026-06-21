@@ -4,7 +4,7 @@ import 'react-pdf/dist/Page/AnnotationLayer.css'
 import 'react-pdf/dist/Page/TextLayer.css'
 import { documentFileUrl } from '../api'
 import type { ViewerTarget } from '../types'
-import { clearPdfHighlights, highlightExcerptInPage } from '../utils/pdfHighlight'
+import { clearPdfHighlights, highlightSpansInPage } from '../utils/pdfHighlight'
 
 pdfjs.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.min.mjs`
 
@@ -36,21 +36,19 @@ export function PdfViewer({ target }: Props) {
   }, [documentId])
 
   const applyHighlight = useCallback(() => {
-    if (!pageRef.current || !target?.highlightText) return
+    if (!pageRef.current || !target) return
     if (pageNumber !== target.page) {
       clearPdfHighlights(pageRef.current)
       return
     }
 
     const root = pageRef.current
-    const text = target.highlightText
+    if (target.highlightPending || !target.highlightSpans?.length) return
 
-    const tryHighlight = () =>
-      highlightExcerptInPage(root, text, target.contextText)
+    const tryHighlight = () => highlightSpansInPage(root, target.highlightSpans!)
 
     if (tryHighlight()) return
 
-    // Text layer can finish painting slightly after the success callback.
     requestAnimationFrame(() => {
       if (!tryHighlight()) {
         window.setTimeout(() => tryHighlight(), 100)
@@ -58,10 +56,10 @@ export function PdfViewer({ target }: Props) {
     })
   }, [
     pageNumber,
-    target?.highlightText,
-    target?.contextText,
+    target?.highlightSpans,
     target?.page,
     target?.highlightKey,
+    target?.highlightPending,
   ])
 
   useEffect(() => {
@@ -73,9 +71,6 @@ export function PdfViewer({ target }: Props) {
   }, [applyHighlight])
 
   if (!target || !fileUrl) {
-    // #region agent log
-    fetch('http://127.0.0.1:7524/ingest/cc5a99cc-f95c-4f82-87bd-a7b52e597ff7',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'47a8df'},body:JSON.stringify({sessionId:'47a8df',location:'PdfViewer.tsx:empty',message:'Rendering empty viewer',data:{target,fileUrl,documentId},timestamp:Date.now(),hypothesisId:'H2'})}).catch(()=>{});
-    // #endregion
     return (
       <section className="panel viewer">
         <div className="panel-header">PDF viewer</div>
@@ -90,10 +85,6 @@ export function PdfViewer({ target }: Props) {
 
   const clampPage = (next: number) =>
     Math.max(1, Math.min(numPages || target.page, next))
-
-  // #region agent log
-  fetch('http://127.0.0.1:7524/ingest/cc5a99cc-f95c-4f82-87bd-a7b52e597ff7',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'47a8df'},body:JSON.stringify({sessionId:'47a8df',location:'PdfViewer.tsx:render',message:'Rendering PDF viewer',data:{documentId,pageNumber,numPages,loadError,fileUrl},timestamp:Date.now(),hypothesisId:'H4'})}).catch(()=>{});
-  // #endregion
 
   return (
     <section className="panel viewer">
@@ -110,6 +101,9 @@ export function PdfViewer({ target }: Props) {
           {target.filename}
         </span>
         <div className="pdf-controls">
+          {target.highlightPending && (
+            <span className="highlight-status">Locating…</span>
+          )}
           <button
             type="button"
             className="btn"
@@ -146,15 +140,9 @@ export function PdfViewer({ target }: Props) {
               file={fileUrl}
               onLoadSuccess={({ numPages: pages }) => {
                 setNumPages(pages)
-                // #region agent log
-                fetch('http://127.0.0.1:7524/ingest/cc5a99cc-f95c-4f82-87bd-a7b52e597ff7',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'47a8df'},body:JSON.stringify({sessionId:'47a8df',location:'PdfViewer.tsx:onLoadSuccess',message:'PDF loaded',data:{documentId,pages,pageNumber},timestamp:Date.now(),hypothesisId:'H4'})}).catch(()=>{});
-                // #endregion
               }}
               onLoadError={(err) => {
                 setLoadError(`Failed to load PDF: ${err.message}`)
-                // #region agent log
-                fetch('http://127.0.0.1:7524/ingest/cc5a99cc-f95c-4f82-87bd-a7b52e597ff7',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'47a8df'},body:JSON.stringify({sessionId:'47a8df',location:'PdfViewer.tsx:onLoadError',message:'PDF load failed',data:{documentId,fileUrl,error:err.message},timestamp:Date.now(),hypothesisId:'H1'})}).catch(()=>{});
-                // #endregion
               }}
               loading={<div className="viewer-empty">Loading PDF…</div>}
               className="pdf-doc"

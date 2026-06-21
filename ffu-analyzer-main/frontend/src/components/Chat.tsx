@@ -1,12 +1,18 @@
 import { FormEvent, memo, useEffect, useRef, useState } from 'react'
 import { streamChat } from '../api'
 import { citedContext } from '../utils/citationContext'
+import { prefetchHighlights } from '../utils/highlightCache'
+import { extractPageText } from '../utils/pdfText'
 import type { ChatMessage, Citation } from '../types'
 import { CitedMarkdown } from './CitedMarkdown'
 
 type Props = {
   hasIndex: boolean
-  onOpenCitation: (citation: Citation, contextText?: string) => void
+  onOpenCitation: (
+    citation: Citation,
+    contextText?: string,
+    question?: string,
+  ) => void
 }
 
 const SUGGESTED_PROMPTS = [
@@ -20,6 +26,28 @@ export const Chat = memo(function Chat({ hasIndex, onOpenCitation }: Props) {
   const [input, setInput] = useState('')
   const [streaming, setStreaming] = useState(false)
   const bodyRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (streaming) return
+    const last = messages[messages.length - 1]
+    if (last?.role !== 'assistant' || !last.citations?.length) return
+
+    const userQuestion = messages
+      .slice(0, -1)
+      .reverse()
+      .find((m) => m.role === 'user')?.content
+
+    for (const citation of last.citations) {
+      void extractPageText(citation.document_id, citation.page).then((page_text) =>
+        prefetchHighlights({
+          chunk_id: citation.chunk_id,
+          context: citedContext(last.content, citation.index) ?? citation.excerpt,
+          question: userQuestion,
+          page_text,
+        }),
+      )
+    }
+  }, [streaming, messages])
 
   useEffect(() => {
     if (bodyRef.current) {
@@ -123,7 +151,13 @@ export const Chat = memo(function Chat({ hasIndex, onOpenCitation }: Props) {
             )}
           </div>
         ) : (
-          messages.map((message, i) => (
+          messages.map((message, i) => {
+            const userQuestion = messages
+              .slice(0, i)
+              .reverse()
+              .find((m) => m.role === 'user')?.content
+
+            return (
             <div key={i} className={`message ${message.role}`}>
               <div className="message-bubble">
                 {message.role === 'assistant' && !message.content && streaming ? (
@@ -137,6 +171,7 @@ export const Chat = memo(function Chat({ hasIndex, onOpenCitation }: Props) {
                         citation,
                         contextText ??
                           citedContext(message.content, citation.index),
+                        userQuestion,
                       )
                     }
                   />
@@ -154,7 +189,11 @@ export const Chat = memo(function Chat({ hasIndex, onOpenCitation }: Props) {
                       className="citation"
                       onClick={(e) => {
                         e.preventDefault()
-                        onOpenCitation(c, citedContext(message.content, c.index))
+                        onOpenCitation(
+                          c,
+                          citedContext(message.content, c.index),
+                          userQuestion,
+                        )
                       }}
                       title={c.excerpt}
                     >
@@ -167,7 +206,8 @@ export const Chat = memo(function Chat({ hasIndex, onOpenCitation }: Props) {
                 </div>
               )}
             </div>
-          ))
+            )
+          })
         )}
       </div>
       <form className="chat-form" onSubmit={send}>

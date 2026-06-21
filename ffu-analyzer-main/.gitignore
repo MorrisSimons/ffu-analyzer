@@ -1,4 +1,5 @@
 node_modules
+frontend/dist/
 .env
 ffu.db
 backend/ffu.db

@@ -1,5 +1,5 @@
 import { pdfjs } from 'react-pdf'
-import { documentFileUrl } from '../api'
+import { pdfDocumentSource } from '../api'
 import { appendPdfChars, finalizePdfPageText } from './pdfCorpus'
 
 pdfjs.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.min.mjs`
@@ -23,7 +23,7 @@ function itemsToPageText(items: TextItem[]): string {
 function getDocument(documentId: number) {
   let pending = docCache.get(documentId)
   if (!pending) {
-    pending = pdfjs.getDocument(documentFileUrl(documentId))
+    pending = pdfjs.getDocument(pdfDocumentSource(documentId))
     docCache.set(documentId, pending)
   }
   return pending.promise

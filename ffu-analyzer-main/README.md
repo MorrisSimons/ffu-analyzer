@@ -119,6 +119,7 @@ railway up --no-gitignore --detach -m "Deploy FFU Analyzer"
 2. In the Railway dashboard, set service variables:
    - `OPENAI_API_KEY`
    - `LLAMA_CLOUD_API_KEY`
+   - `SITE_PASSWORD` (optional — gates the demo with a shared password; omit locally to skip login)
    - `PERSIST_DIR=/data` (already set if you used the volume below)
 
 3. Attach a volume mounted at `/data` so uploads and the DB survive redeploys.

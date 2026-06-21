@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Document, Page, pdfjs } from 'react-pdf'
 import 'react-pdf/dist/Page/AnnotationLayer.css'
 import 'react-pdf/dist/Page/TextLayer.css'
-import { documentFileUrl } from '../api'
+import { pdfDocumentSource } from '../api'
 import type { ViewerTarget } from '../types'
 import { clearPdfHighlights, highlightSpansInPage } from '../utils/pdfHighlight'
 
@@ -19,8 +19,8 @@ export function PdfViewer({ target }: Props) {
   const pageRef = useRef<HTMLDivElement>(null)
 
   const documentId = target?.documentId ?? null
-  const fileUrl = useMemo(
-    () => (documentId ? documentFileUrl(documentId) : null),
+  const fileSource = useMemo(
+    () => (documentId ? pdfDocumentSource(documentId) : null),
     [documentId],
   )
 
@@ -69,7 +69,7 @@ export function PdfViewer({ target }: Props) {
     applyHighlight()
   }, [applyHighlight])
 
-  if (!target || !fileUrl) {
+  if (!target || !fileSource) {
     return (
       <section className="panel viewer">
         <div className="panel-header">PDF viewer</div>
@@ -136,7 +136,7 @@ export function PdfViewer({ target }: Props) {
           <div ref={pageRef} className="pdf-page-wrap">
             <Document
               key={documentId}
-              file={fileUrl}
+              file={fileSource}
               onLoadSuccess={({ numPages: pages }) => {
                 setNumPages(pages)
               }}

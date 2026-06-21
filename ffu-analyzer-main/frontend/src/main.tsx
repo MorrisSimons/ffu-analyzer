@@ -3,10 +3,11 @@ import { createRoot } from 'react-dom/client'
 import { Chat } from './components/Chat'
 import { DocumentList } from './components/DocumentList'
 import { ExcelViewer } from './components/ExcelViewer'
+import { LoginGate } from './components/LoginGate'
 import { PdfViewer } from './components/PdfViewer'
 import { References } from './components/References'
 import { Timeline } from './components/Timeline'
-import { getDocuments, uploadDocuments } from './api'
+import { checkSession, getDocuments, uploadDocuments } from './api'
 import { isExcel } from './documentMeta'
 import { loadHighlights } from './utils/highlightCache'
 import { extractPageText } from './utils/pdfText'
@@ -229,4 +230,31 @@ function App() {
   )
 }
 
-createRoot(document.getElementById('root')!).render(<App />)
+createRoot(document.getElementById('root')!).render(<Root />)
+
+function Root() {
+  const [session, setSession] = useState<{
+    authenticated: boolean
+    required: boolean
+  } | null>(null)
+
+  useEffect(() => {
+    checkSession()
+      .then(setSession)
+      .catch(() => setSession({ authenticated: false, required: true }))
+  }, [])
+
+  if (!session) {
+    return <div className="login-screen login-loading">Loading…</div>
+  }
+
+  if (session.required && !session.authenticated) {
+    return (
+      <LoginGate
+        onSuccess={() => setSession({ authenticated: true, required: true })}
+      />
+    )
+  }
+
+  return <App />
+}

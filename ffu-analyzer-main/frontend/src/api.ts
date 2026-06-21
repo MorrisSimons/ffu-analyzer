@@ -6,11 +6,34 @@ import type {
   TimelineEvent,
 } from './types'
 
-/** Vite dev proxies `/api` → backend; production static build hits routes directly. */
-const API = import.meta.env.DEV ? '/api' : ''
+/** Dev: Vite proxies `/api` → backend. Prod: nginx on the frontend service does the same. */
+const API = import.meta.env.VITE_API_URL || '/api'
+
+const fetchOpts: RequestInit = { credentials: 'include' }
+
+export type SessionInfo = {
+  authenticated: boolean
+  required: boolean
+}
+
+export async function checkSession(): Promise<SessionInfo> {
+  const res = await fetch(`${API}/auth/session`, fetchOpts)
+  if (!res.ok) throw new Error(`Session check failed (${res.status})`)
+  return res.json()
+}
+
+export async function login(password: string): Promise<void> {
+  const res = await fetch(`${API}/auth/login`, {
+    ...fetchOpts,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password }),
+  })
+  if (!res.ok) throw new Error('Invalid password')
+}
 
 export async function getDocuments(): Promise<DocumentSummary[]> {
-  const res = await fetch(`${API}/documents`)
+  const res = await fetch(`${API}/documents`, fetchOpts)
   if (!res.ok) throw new Error(`Failed to load documents (${res.status})`)
   return res.json()
 }
@@ -18,7 +41,7 @@ export async function getDocuments(): Promise<DocumentSummary[]> {
 export async function getExcelWorkbook(documentId: number): Promise<ExcelWorkbook> {
   let lastStatus = 0
   for (let attempt = 0; attempt < 2; attempt++) {
-    const res = await fetch(`${API}/documents/${documentId}/excel`)
+    const res = await fetch(`${API}/documents/${documentId}/excel`, fetchOpts)
     lastStatus = res.status
     if (res.ok) return res.json()
     if (attempt === 0 && (res.status === 502 || res.status === 503)) {
@@ -31,7 +54,7 @@ export async function getExcelWorkbook(documentId: number): Promise<ExcelWorkboo
 }
 
 export async function getTimeline(): Promise<TimelineEvent[]> {
-  const res = await fetch(`${API}/timeline`)
+  const res = await fetch(`${API}/timeline`, fetchOpts)
   if (!res.ok) throw new Error(`Failed to load timeline (${res.status})`)
   return res.json()
 }
@@ -45,7 +68,7 @@ export async function uploadDocuments(files: File[]): Promise<{
 }> {
   const form = new FormData()
   for (const file of files) form.append('files', file)
-  const res = await fetch(`${API}/upload`, { method: 'POST', body: form })
+  const res = await fetch(`${API}/upload`, { ...fetchOpts, method: 'POST', body: form })
   if (!res.ok) throw new Error(`Upload failed (${res.status})`)
   return res.json()
 }
@@ -54,16 +77,23 @@ export function documentFileUrl(documentId: number): string {
   return `${API}/documents/${documentId}/file`
 }
 
+export function pdfDocumentSource(documentId: number): {
+  url: string
+  withCredentials: true
+} {
+  return { url: documentFileUrl(documentId), withCredentials: true }
+}
+
 export async function getDocumentReferences(
   documentId: number,
 ): Promise<DocumentReferences> {
-  const res = await fetch(`${API}/documents/${documentId}/references`)
+  const res = await fetch(`${API}/documents/${documentId}/references`, fetchOpts)
   if (!res.ok) throw new Error(`Failed to load references (${res.status})`)
   return res.json()
 }
 
 export async function getChunkContent(chunkId: number): Promise<string | null> {
-  const res = await fetch(`${API}/chunks/${chunkId}`)
+  const res = await fetch(`${API}/chunks/${chunkId}`, fetchOpts)
   if (!res.ok) return null
   const data = (await res.json()) as { content?: string }
   return data.content ?? null
@@ -76,6 +106,7 @@ export async function fetchHighlights(body: {
   page_text?: string
 }): Promise<string[]> {
   const res = await fetch(`${API}/highlights`, {
+    ...fetchOpts,
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -100,6 +131,7 @@ export async function streamChat(
   documentIds: number[] = [],
 ): Promise<void> {
   const res = await fetch(`${API}/chat/stream`, {
+    ...fetchOpts,
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ message, history, document_ids: documentIds }),

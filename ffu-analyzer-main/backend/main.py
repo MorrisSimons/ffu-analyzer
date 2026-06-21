@@ -1,7 +1,10 @@
+import hashlib
+import hmac
 import json
 import logging
 import os
 import re
+import secrets
 import shutil
 import sqlite3
 import threading
@@ -16,9 +19,12 @@ from llama_parse import LlamaParse
 from dotenv import load_dotenv
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, StreamingResponse
-from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from openai import APIConnectionError, APITimeoutError, OpenAI, RateLimitError
+from pydantic import BaseModel
+from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.requests import Request
+from starlette.responses import Response
 
 logging.basicConfig(level=logging.INFO, format="%(message)s")
 logger = logging.getLogger(__name__)
@@ -34,6 +40,10 @@ def _require_env(name: str) -> str:
         )
     return value
 
+
+SITE_PASSWORD = os.environ.get("SITE_PASSWORD", "").strip()
+AUTH_COOKIE = "ffu_auth"
+AUTH_COOKIE_MAX_AGE = 30 * 24 * 3600
 
 CHAT_MODEL = os.environ.get("CHAT_MODEL", "gpt-4o")
 HIGHLIGHT_MODEL = os.environ.get("HIGHLIGHT_MODEL", "gpt-4o-mini")
@@ -191,12 +201,65 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan)
+_frontend_origin = os.environ.get("FRONTEND_URL", "").strip().rstrip("/")
+_cors_origins = [_frontend_origin] if _frontend_origin else ["*"]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=_cors_origins,
+    allow_credentials=bool(_frontend_origin),
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+def _auth_required() -> bool:
+    return bool(SITE_PASSWORD)
+
+
+def _auth_cookie_value(password: str) -> str:
+    return hmac.new(password.encode(), b"ffu-authenticated", hashlib.sha256).hexdigest()
+
+
+def _valid_auth_cookie(request: Request) -> bool:
+    if not _auth_required():
+        return True
+    cookie = request.cookies.get(AUTH_COOKIE, "")
+    expected = _auth_cookie_value(SITE_PASSWORD)
+    return hmac.compare_digest(cookie, expected)
+
+
+def _set_auth_cookie(response: Response, request: Request) -> None:
+    response.set_cookie(
+        AUTH_COOKIE,
+        _auth_cookie_value(SITE_PASSWORD),
+        max_age=AUTH_COOKIE_MAX_AGE,
+        httponly=True,
+        samesite="lax",
+        path="/",
+        secure=request.url.scheme == "https",
+    )
+
+
+def _is_public_path(path: str, method: str) -> bool:
+    if path == "/status":
+        return True
+    if path.startswith("/auth/"):
+        return True
+    return False
+
+
+class AuthMiddleware(BaseHTTPMiddleware):
+    async def dispatch(self, request: Request, call_next):
+        if not _auth_required():
+            return await call_next(request)
+        if _is_public_path(request.url.path, request.method):
+            return await call_next(request)
+        if _valid_auth_cookie(request):
+            return await call_next(request)
+        return JSONResponse({"detail": "Unauthorized"}, status_code=401)
+
+
+app.add_middleware(AuthMiddleware)
 
 
 MIN_CHUNK_CHARS = 30
@@ -1248,13 +1311,30 @@ def get_timeline():
     return events
 
 
+class LoginBody(BaseModel):
+    password: str
+
+
+@app.get("/auth/session")
+def auth_session(request: Request):
+    required = _auth_required()
+    authenticated = not required or _valid_auth_cookie(request)
+    return {"authenticated": authenticated, "required": required}
+
+
+@app.post("/auth/login")
+def auth_login(body: LoginBody, request: Request):
+    if not _auth_required():
+        return {"ok": True}
+    if not secrets.compare_digest(body.password, SITE_PASSWORD):
+        raise HTTPException(status_code=401, detail="Invalid password")
+    response = JSONResponse({"ok": True})
+    _set_auth_cookie(response, request)
+    return response
+
+
 @app.get("/status")
 def status():
     docs = db.execute("SELECT COUNT(*) AS n FROM documents").fetchone()["n"]
     chunks = db.execute("SELECT COUNT(*) AS n FROM chunks").fetchone()["n"]
     return {"documents": docs, "chunks": chunks}
-
-
-_frontend_dist = Path(__file__).resolve().parents[1] / "frontend" / "dist"
-if _frontend_dist.is_dir():
-    app.mount("/", StaticFiles(directory=_frontend_dist, html=True), name="frontend")

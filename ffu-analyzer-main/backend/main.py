@@ -48,9 +48,11 @@ AUTH_COOKIE_MAX_AGE = 30 * 24 * 3600
 LOGIN_MAX_ATTEMPTS = int(os.environ.get("LOGIN_MAX_ATTEMPTS", "5"))
 LOGIN_WINDOW_SECONDS = int(os.environ.get("LOGIN_WINDOW_SECONDS", "60"))
 
-CHAT_MODEL = os.environ.get("CHAT_MODEL", "gpt-4o")
-HIGHLIGHT_MODEL = os.environ.get("HIGHLIGHT_MODEL", "gpt-4o-mini")
+CHAT_MODEL = os.environ.get("CHAT_MODEL", "gpt-5.5")
+HIGHLIGHT_MODEL = os.environ.get("HIGHLIGHT_MODEL", "gpt-5.4-mini")
+# EMBED_MODEL must match the vectors baked into ffu.db — do NOT bump without re-embedding.
 EMBED_MODEL = os.environ.get("EMBED_MODEL", "text-embedding-3-small")
+REASONING_EFFORT = os.environ.get("REASONING_EFFORT", "low")
 MAX_CHUNK_CHARS = 2000
 TOP_K = 10
 W_DENSE = 1.0  # vector channel weight in RRF fusion
@@ -66,6 +68,34 @@ EXCEL_VIEWER_MAX_ROWS = 600
 EXCEL_VIEWER_MAX_COLS = 40
 
 client = OpenAI(api_key=_require_env("OPENAI_API_KEY"))
+
+
+def _is_reasoning_model(model: str) -> bool:
+    """GPT-5 and o-series are reasoning models with a different param contract."""
+    return model.lower().startswith(("gpt-5", "o1", "o3", "o4"))
+
+
+def chat_completion(*, model: str, messages: list, max_tokens: int | None = None,
+                    temperature: float | None = None, **kwargs):
+    """Call chat.completions, adapting params for reasoning vs. classic models.
+
+    Reasoning models (gpt-5*, o*) reject ``temperature`` and ``max_tokens``: they
+    take ``max_completion_tokens`` plus an optional ``reasoning_effort``, and the
+    token budget must leave headroom for hidden reasoning tokens. Classic models
+    (gpt-4o, gpt-4.1) keep using ``temperature``/``max_tokens`` unchanged.
+    """
+    if _is_reasoning_model(model):
+        if max_tokens is not None:
+            # Reasoning tokens count against the budget, so give the output room.
+            kwargs["max_completion_tokens"] = max(max_tokens, 2000)
+        if model.lower().startswith("gpt-5"):
+            kwargs.setdefault("reasoning_effort", REASONING_EFFORT)
+    else:
+        if max_tokens is not None:
+            kwargs["max_tokens"] = max_tokens
+        if temperature is not None:
+            kwargs["temperature"] = temperature
+    return client.chat.completions.create(model=model, messages=messages, **kwargs)
 
 
 class ThreadSafeConnection:
@@ -1026,8 +1056,6 @@ def _span_in_page(span: str, page_text: str) -> bool:
     return _normalize_for_match(span) in _normalize_for_match(page_text)
 
 
-_highlight_cache: dict[str, tuple[list[str], float]] = {}
-HIGHLIGHT_CACHE_TTL = 3600
 # Min cosine similarity (text-embedding-3-small) for the fallback to trust a
 # page sentence as supporting the cited claim. Below this we highlight nothing
 # rather than risk pointing at unrelated text.
@@ -1101,13 +1129,6 @@ def _fallback_sentence(page_text: str, context: str) -> list[str]:
     return [sentences[best]]
 
 
-def _highlight_cache_key(
-    chunk_id: int, context: str, question: str, page_text: str = ""
-) -> str:
-    page_sig = hash((len(page_text), page_text[:256], page_text[-256:]))
-    return f"{chunk_id}:{hash(context)}:{hash(question)}:{page_sig}"
-
-
 @app.post("/highlights")
 def get_highlights(body: dict):
     chunk_id = body.get("chunk_id")
@@ -1134,13 +1155,8 @@ def get_highlights(body: dict):
         corpus = (client_page_text or "").strip()
     else:
         corpus = _page_text(row["document_id"], row["page"]).strip()
-    cache_key = _highlight_cache_key(chunk_id, context, question, corpus)
-    cached = _highlight_cache.get(cache_key)
-    if cached and time.time() - cached[1] < HIGHLIGHT_CACHE_TTL:
-        return {"spans": cached[0]}
 
     if not corpus.strip():
-        _highlight_cache[cache_key] = ([], time.time())
         return {"spans": []}
 
     cited = context or row["content"][:500]
@@ -1161,7 +1177,7 @@ PAGE TEXT:
 JSON: {{"spans": ["..."]}}"""
 
     try:
-        resp = client.chat.completions.create(
+        resp = chat_completion(
             model=HIGHLIGHT_MODEL,
             messages=[{"role": "user", "content": prompt}],
             response_format={"type": "json_object"},
@@ -1185,7 +1201,6 @@ JSON: {{"spans": ["..."]}}"""
         valid = [s for s in valid if s and _span_in_page(s, corpus)]
 
     valid = valid[:3]
-    _highlight_cache[cache_key] = (valid, time.time())
     return {"spans": valid}
 
 
@@ -1229,7 +1244,7 @@ def chat_stream(body: dict):
     def event_stream():
         yield f"event: citations\ndata: {json.dumps(citations_payload)}\n\n"
         try:
-            stream = client.chat.completions.create(
+            stream = chat_completion(
                 model=CHAT_MODEL,
                 messages=build_messages(history, message, retrieved, pinned=pinned_names),
                 stream=True,

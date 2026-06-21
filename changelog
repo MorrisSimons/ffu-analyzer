@@ -25,6 +25,14 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   timeline by default while keeping every date one click away — nothing is dropped.
 
 ### Changed
+- **Bump LLMs to the GPT-5 family** — `CHAT_MODEL` `gpt-4o` → `gpt-5.5`,
+  `HIGHLIGHT_MODEL` `gpt-4o-mini` → `gpt-5.4-mini`, `VISION_MODEL` `gpt-4o` →
+  `gpt-5.5`. These are reasoning models, so the chat-completions call sites now
+  route through a `chat_completion()` helper that drops the unsupported
+  `temperature`, swaps `max_tokens` → `max_completion_tokens` (with headroom for
+  hidden reasoning tokens), and sets `reasoning_effort` (default `low`, tunable
+  via `REASONING_EFFORT`) to keep streaming snappy. `EMBED_MODEL` is deliberately
+  left on `text-embedding-3-small` so the pre-built `ffu.db` vectors stay valid.
 - **Boost BM25 weight in hybrid RRF fusion** — keyword channel now contributes
   1.5× vs dense (1.0×) when merging vector and BM25 rankings. FFU docs lean on
   exact AMA/AF codes (`AFB.31`, `AMA BCB.11`) that embeddings blur; weighting

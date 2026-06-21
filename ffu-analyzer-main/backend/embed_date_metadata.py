@@ -45,7 +45,8 @@ pymupdf.TOOLS.mupdf_display_errors(False)
 BACKEND_DIR = Path(__file__).resolve().parent
 load_dotenv(BACKEND_DIR.parent / ".env")
 
-VISION_MODEL = os.environ.get("VISION_MODEL", os.environ.get("CHAT_MODEL", "gpt-4o"))
+VISION_MODEL = os.environ.get("VISION_MODEL", os.environ.get("CHAT_MODEL", "gpt-5.5"))
+REASONING_EFFORT = os.environ.get("REASONING_EFFORT", "low")
 DEFAULT_SRC = BACKEND_DIR / "data"
 DEFAULT_DST = BACKEND_DIR / "data_tagged"
 
@@ -179,6 +180,13 @@ def _vision_call(client, model: str, detail: str,
             {"type": "image_url",
              "image_url": {"url": _data_url(png), "detail": detail}}
         )
+    # Reasoning models (gpt-5*, o-series) reject `temperature`; classic models keep it.
+    extra: dict = {}
+    if model.lower().startswith(("gpt-5", "o1", "o3", "o4")):
+        if model.lower().startswith("gpt-5"):
+            extra["reasoning_effort"] = REASONING_EFFORT
+    else:
+        extra["temperature"] = 0
     resp = client.chat.completions.create(
         model=model,
         messages=[
@@ -186,7 +194,7 @@ def _vision_call(client, model: str, detail: str,
             {"role": "user", "content": content},
         ],
         response_format={"type": "json_object"},
-        temperature=0,
+        **extra,
     )
     return json.loads(resp.choices[0].message.content or "{}")
 

@@ -9,10 +9,8 @@ import {
   useState,
 } from 'react'
 import { streamChat } from '../api'
-import { prefetchHighlights } from '../utils/highlightCache'
 import { citedContext } from '../utils/citationContext'
-import { getDocumentTitle, isExcel } from '../documentMeta'
-import { extractPageText } from '../utils/pdfText'
+import { getDocumentTitle } from '../documentMeta'
 import type { ChatMessage, Citation, DocumentSummary } from '../types'
 import { CitedMarkdown } from './CitedMarkdown'
 
@@ -58,31 +56,6 @@ export const Chat = memo(function Chat({ hasIndex, documents, onOpenCitation }: 
   useEffect(() => {
     setMentionIdx(0)
   }, [mention?.query])
-
-  useEffect(() => {
-    if (streaming) return
-    const last = messages[messages.length - 1]
-    if (last?.role !== 'assistant' || !last.citations?.length) return
-
-    const userQuestion = messages
-      .slice(0, -1)
-      .reverse()
-      .find((m) => m.role === 'user')?.content
-
-    for (const citation of last.citations) {
-      // Spreadsheets have no PDF text layer; the Excel viewer highlights cells
-      // client-side, so skip the PDF.js prefetch for those citations.
-      if (isExcel(citation.filename)) continue
-      void extractPageText(citation.document_id, citation.page).then((page_text) =>
-        prefetchHighlights({
-          chunk_id: citation.chunk_id,
-          context: citedContext(last.content, citation.index) ?? citation.excerpt,
-          question: userQuestion,
-          page_text,
-        }),
-      )
-    }
-  }, [streaming, messages])
 
   useEffect(() => {
     if (bodyRef.current) {

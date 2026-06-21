@@ -52,7 +52,7 @@ CHAT_MODEL = os.environ.get("CHAT_MODEL", "gpt-5.5")
 HIGHLIGHT_MODEL = os.environ.get("HIGHLIGHT_MODEL", "gpt-5.4-mini")
 # EMBED_MODEL must match the vectors baked into ffu.db — do NOT bump without re-embedding.
 EMBED_MODEL = os.environ.get("EMBED_MODEL", "text-embedding-3-small")
-REASONING_EFFORT = os.environ.get("REASONING_EFFORT", "low")
+REASONING_EFFORT = os.environ.get("REASONING_EFFORT", "medium")
 MAX_CHUNK_CHARS = 2000
 TOP_K = 10
 W_DENSE = 1.0  # vector channel weight in RRF fusion
@@ -91,6 +91,8 @@ def chat_completion(*, model: str, messages: list, max_tokens: int | None = None
         if model.lower().startswith("gpt-5"):
             kwargs.setdefault("reasoning_effort", REASONING_EFFORT)
     else:
+        # Classic models reject reasoning_effort; drop it so callers can pass it freely.
+        kwargs.pop("reasoning_effort", None)
         if max_tokens is not None:
             kwargs["max_tokens"] = max_tokens
         if temperature is not None:
@@ -1138,6 +1140,9 @@ JSON: {{"spans": ["..."]}}"""
             response_format={"type": "json_object"},
             temperature=0,
             max_tokens=350,
+            # Highlights run on every citation click — keep them snappy
+            # regardless of the chat model's REASONING_EFFORT.
+            reasoning_effort="low",
         )
         raw = json.loads(resp.choices[0].message.content or "{}")
         spans = [s.strip() for s in raw.get("spans", []) if isinstance(s, str) and s.strip()]

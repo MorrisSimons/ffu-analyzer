@@ -2,9 +2,10 @@
 
 Cited Q&A over Swedish construction tender packages. Every answer links to a source page.
 
-**Live:** https://ffu-analyzer-main-production.up.railway.app/
-**Repo:** https://github.com/MorrisSimons/ffu-analyzer
-**Password** gg123
+**Live:** https://ffu-analyzer-main-production.up.railway.app/  
+**Repo:** https://github.com/MorrisSimons/ffu-analyzer  
+**Password:** `gg123`
+
 ---
 
 ## What I built
@@ -14,10 +15,10 @@ Base app gave me: streaming chat, PDF viewer, citation cards. I shipped on top:
 **Retrieval**
 - Hybrid search — dense vector + BM25 via SQLite FTS5, fused with Reciprocal Rank Fusion. Pure embeddings blur `AFB.31`, `AMA BCB.11` etc. BM25 doesn't. Weighted 1.5× keyword / 1.0× dense. Tunable constants in `main.py`.
 - @-mention scoping — `@filename` in chat pins retrieval to specific docs only.
-- TOP_K bumped 6 → 10, chat model bumped gpt-4o-mini → gpt-5.5 (reasoning, `REASONING_EFFORT=low`). Embeddings stay on `text-embedding-3-small` so the pre-built `ffu.db` vectors remain valid.
+- TOP_K bumped 6 → 10, chat model bumped gpt-4o-mini → gpt-5.5 (reasoning, `REASONING_EFFORT=medium`). Embeddings stay on `text-embedding-3-small` so the pre-built `ffu.db` vectors remain valid.
 
 **Trust / UI**
-- PDF highlighting — citations snap to the exact passage. GPT-5.4-mini extracts 1–3 spans per page; falls back to semantic similarity if exact match fails. Cached (TTL 1h).
+- PDF highlighting — citations snap to the exact passage. GPT-5.4-mini extracts 1–3 spans per page; falls back to semantic similarity if exact match fails.
 - Inline `[1]` `[2]` citation clicks open PDF at the cited page.
 - Key Info panel — on load, runs targeted retrievals and surfaces deadline, authority, scope, risks as structured cards. Each row is a link.
 
@@ -54,8 +55,7 @@ I focused on trust over raw accuracy — an answer you can't verify isn't that u
 
 - KFU revision hierarchy is enforced in the system prompt only — a KFU chunk doesn't automatically outrank the original doc at retrieval time.
 - Quantity tables (`10.x` mängdbeskrivningar) are indexed as flattened text; row/column lookups in the 100+ col sheets are approximate.
-- Timeline date extraction sometimes double-counts overlapping time periods; tightening the vision prompt would likely fix most cases.
----
+- Timeline date extraction sometimes double-counts overlapping time periods (from difrent sides or files); tightening the vision prompt would likely fix most cases.
 
 ## What's next
 
@@ -69,9 +69,9 @@ I focused on trust over raw accuracy — an answer you can't verify isn't that u
 
 - **Scalability** — SQLite and in-memory embeddings work fine at demo scale but would need rethinking for a multi-project, multi-user setup.
 
-- Highlighter on the refs when you press them. 
+- Highlighter on the ref navigation search feature thing when you press them. 
 - Delete feature for files that you have uploaded 
-
+- Also make the highligher a bit faster 
 ---
 
 ## Setup

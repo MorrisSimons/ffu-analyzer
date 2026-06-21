@@ -2,7 +2,7 @@
 
 Cited Q&A over Swedish construction tender packages. Every answer links to a source page.
 
-**Live:** `https://ffu-analyzer-main-production.up.railway.app/`  
+**Live:** https://ffu-analyzer-main-production.up.railway.app/
 **Repo:** https://github.com/MorrisSimons/ffu-analyzer
 
 ---
@@ -42,8 +42,10 @@ I focused on trust over raw accuracy — an answer you can't verify isn't that u
 - Excel because the Anbudsformulär is how contractors actually price the job — leaving it unsearchable felt like the biggest gap.
 - Bumped the chat model to gpt-5.5 (reasoning) and switched LlamaParse to multimodal mode — quick wins for quality without touching the index.
 - Vision-based timeline: a model reads each page as an image and embeds the extracted dates directly into the PDF metadata. Storing it there means the timeline survives if the file is moved to another tool.
-
-
+- Added a ref search thing because i made a bet on thats how they are used for people to easily skip to the relevant parts of the document.
+- Added a timeline because i made a bet on the user wants to know whats ahead but also go back in "history" to look a things.
+- Added a @ tagger in the chat so you can ask question about specific documents just like cursor.
+- Added a upload function because that seems core to the product we are working with, plus added a dropdown field
 
 ---
 
@@ -51,7 +53,7 @@ I focused on trust over raw accuracy — an answer you can't verify isn't that u
 
 - KFU revision hierarchy is enforced in the system prompt only — a KFU chunk doesn't automatically outrank the original doc at retrieval time.
 - Quantity tables (`10.x` mängdbeskrivningar) are indexed as flattened text; row/column lookups in the 100+ col sheets are approximate.
-
+- Some time periods(timestamps in the timeline) get dubbel counted so a nice way to fix that prob just the prompt 
 ---
 
 ## What's next
@@ -65,6 +67,9 @@ I focused on trust over raw accuracy — an answer you can't verify isn't that u
 - **Revision handling** — cleaner instructions for when multiple versions of the same document exist, ideally enforced at retrieval level rather than just in the prompt.
 
 - **Scalability** — SQLite and in-memory embeddings work fine at demo scale but would need rethinking for a multi-project, multi-user setup.
+
+- Highlighter on the refs when you press them. 
+- Delete function for files.
 ---
 
 ## Setup

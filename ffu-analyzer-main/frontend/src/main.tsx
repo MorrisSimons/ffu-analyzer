@@ -115,7 +115,7 @@ function App() {
     void (async () => {
       try {
         const page_text = await extractPageText(citation.document_id, citation.page)
-        const spans = await loadHighlights({
+        const spans = await fetchHighlights({
           chunk_id: citation.chunk_id,
           context: contextText,
           question,

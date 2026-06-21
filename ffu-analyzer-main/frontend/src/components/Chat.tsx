@@ -10,9 +10,7 @@ import {
 } from 'react'
 import { streamChat } from '../api'
 import { citedContext } from '../utils/citationContext'
-import { prefetchHighlights } from '../utils/highlightCache'
-import { extractPageText } from '../utils/pdfText'
-import { getDocumentTitle, isExcel } from '../documentMeta'
+import { getDocumentTitle } from '../documentMeta'
 import type { ChatMessage, Citation, DocumentSummary } from '../types'
 import { CitedMarkdown } from './CitedMarkdown'
 

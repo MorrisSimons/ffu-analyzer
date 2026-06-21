@@ -348,6 +348,8 @@ def extract_pages(pdf_path: Path) -> list[str]:
     parser = LlamaParse(
         result_type="markdown",
         verbose=True,
+        use_vendor_multimodal_model=True,
+        vendor_multimodal_model_name="openai-gpt-4o",
     )
     documents = parser.load_data(str(pdf_path))
     return [doc.text for doc in documents]

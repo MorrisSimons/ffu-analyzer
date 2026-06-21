@@ -28,6 +28,8 @@ HIGHLIGHT_MODEL = os.environ.get("HIGHLIGHT_MODEL", "gpt-4o-mini")
 EMBED_MODEL = os.environ.get("EMBED_MODEL", "text-embedding-3-small")
 MAX_CHUNK_CHARS = 2000
 TOP_K = 10
+W_DENSE = 1.0  # vector channel weight in RRF fusion
+W_KEYWORD = 1.5  # boost BM25 so exact codes (AFB.31, AMA BCB.11) surface
 
 client = OpenAI(api_key=os.environ["OPENAI_API_KEY"])
 data_dir = Path(__file__).with_name("data")
@@ -473,9 +475,9 @@ def retrieve(query: str, top_k: int = TOP_K) -> list[dict]:
     rrf_k = 60
     fused: dict[int, float] = {}
     for rank, cid in enumerate(vec_ranked_ids):
-        fused[cid] = fused.get(cid, 0.0) + 1.0 / (rrf_k + rank + 1)
+        fused[cid] = fused.get(cid, 0.0) + W_DENSE * (1.0 / (rrf_k + rank + 1))
     for rank, cid in enumerate(kw_ranked_ids):
-        fused[cid] = fused.get(cid, 0.0) + 1.0 / (rrf_k + rank + 1)
+        fused[cid] = fused.get(cid, 0.0) + W_KEYWORD * (1.0 / (rrf_k + rank + 1))
 
     top_ids = sorted(fused, key=lambda c: fused[c], reverse=True)[:top_k]
     id_to_row = {int(r["id"]): r for r in rows}

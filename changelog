@@ -12,6 +12,13 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Chat suggested prompts** — empty-state "Try:" examples are clickable preset
   buttons that send the question immediately (shown when documents are indexed).
 
+### Changed
+- **Boost BM25 weight in hybrid RRF fusion** — keyword channel now contributes
+  1.5× vs dense (1.0×) when merging vector and BM25 rankings. FFU docs lean on
+  exact AMA/AF codes (`AFB.31`, `AMA BCB.11`) that embeddings blur; weighting
+  BM25 up makes code-heavy queries more likely to surface the right chunk without
+  re-indexing or new services. Tunable via `W_KEYWORD` / `W_DENSE` in `main.py`.
+
 ### Planned (out of scope)
 - Re-ranking
 - Semantic chunking (incl. stripping repeated AF title-block headers)

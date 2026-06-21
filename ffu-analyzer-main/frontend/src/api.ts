@@ -61,11 +61,12 @@ export async function streamChat(
   history: { role: 'user' | 'assistant'; content: string }[],
   handlers: StreamEvents,
   signal?: AbortSignal,
+  documentIds: number[] = [],
 ): Promise<void> {
   const res = await fetch(`${API}/chat/stream`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ message, history }),
+    body: JSON.stringify({ message, history, document_ids: documentIds }),
     signal,
   })
   if (!res.ok || !res.body) {

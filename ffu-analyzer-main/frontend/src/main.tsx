@@ -125,7 +125,11 @@ function App() {
         />
         <PdfViewer target={target} />
         <div className="chat-column">
-          <Chat hasIndex={documents.length > 0} onOpenCitation={onOpenCitation} />
+          <Chat
+            hasIndex={documents.length > 0}
+            documents={documents}
+            onOpenCitation={onOpenCitation}
+          />
         </div>
       </div>
     </div>

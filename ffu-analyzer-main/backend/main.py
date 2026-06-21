@@ -447,17 +447,32 @@ def keyword_search(query: str, limit: int) -> list[int]:
     return [r["rowid"] for r in rows]
 
 
-def retrieve(query: str, top_k: int = TOP_K) -> list[dict]:
+def retrieve(
+    query: str, top_k: int = TOP_K, document_ids: list[int] | None = None
+) -> list[dict]:
     """Hybrid retrieval: dense vector similarity fused with BM25 keyword search.
 
     The two rankings are combined with Reciprocal Rank Fusion (RRF), which is
     scale-free, so we never have to normalize cosine scores against BM25 scores.
     If the keyword channel returns nothing (no FTS index, or no alphanumeric
     query terms), this degrades gracefully to pure vector search.
+
+    When ``document_ids`` is provided, the candidate pool is restricted to chunks
+    from those documents. This powers @-mention document tagging: the user pins
+    specific documents and the answer is grounded only in them.
     """
     matrix, rows = load_chunk_matrix()
     if matrix.shape[0] == 0:
         return []
+
+    # Scope to @-tagged documents, if any.
+    allowed_docs = {int(d) for d in document_ids} if document_ids else None
+    if allowed_docs is not None:
+        keep = [i for i, r in enumerate(rows) if int(r["document_id"]) in allowed_docs]
+        if not keep:
+            return []
+        matrix = matrix[keep]
+        rows = [rows[i] for i in keep]
 
     pool = min(len(rows), max(top_k * 5, 30))
 
@@ -468,8 +483,12 @@ def retrieve(query: str, top_k: int = TOP_K) -> list[dict]:
     vec_ranked_ids = [int(rows[int(i)]["id"]) for i in vec_order]
     id_to_cosine = {int(rows[i]["id"]): float(scores[i]) for i in range(len(rows))}
 
-    # Sparse channel: BM25 keyword relevance.
-    kw_ranked_ids = keyword_search(query, pool)
+    # Sparse channel: BM25 keyword relevance (filtered to the tagged docs if set).
+    kw_limit = pool if allowed_docs is None else max(pool, 200)
+    kw_ranked_ids = keyword_search(query, kw_limit)
+    if allowed_docs is not None:
+        scoped_chunk_ids = {int(r["id"]) for r in rows}
+        kw_ranked_ids = [c for c in kw_ranked_ids if c in scoped_chunk_ids][:pool]
 
     # Reciprocal Rank Fusion across both channels.
     rrf_k = 60
@@ -498,7 +517,12 @@ def retrieve(query: str, top_k: int = TOP_K) -> list[dict]:
     return results
 
 
-def build_messages(history: list[dict], message: str, retrieved: list[dict]) -> list[dict]:
+def build_messages(
+    history: list[dict],
+    message: str,
+    retrieved: list[dict],
+    pinned: list[str] | None = None,
+) -> list[dict]:
     sources_block = "\n\n".join(
         f"[{i + 1}] {c['filename']} (page {c['page']})\n{c['content']}"
         for i, c in enumerate(retrieved)
@@ -522,7 +546,13 @@ def build_messages(history: list[dict], message: str, retrieved: list[dict]) -> 
             "do not contain the answer, say so plainly rather than guessing. Be "
             "concise and structure answers with short bullet points or short "
             "paragraphs.\n\n"
-            f"SOURCES:\n{sources_block if sources_block else '(no sources retrieved)'}"
+            + (
+                f"The user attached specific documents; base the answer on them: "
+                f"{', '.join(pinned)}.\n\n"
+                if pinned
+                else ""
+            )
+            + f"SOURCES:\n{sources_block if sources_block else '(no sources retrieved)'}"
         ),
     }
     return [system, *history, {"role": "user", "content": message}]
@@ -765,9 +795,24 @@ JSON: {{"spans": ["..."]}}"""
 def chat_stream(body: dict):
     message = (body.get("message") or "").strip()
     history = body.get("history") or []
+    document_ids: list[int] = []
+    for d in body.get("document_ids") or []:
+        try:
+            document_ids.append(int(d))
+        except (TypeError, ValueError):
+            pass
     if not message:
         return StreamingResponse(iter(()), media_type="text/event-stream")
-    retrieved = retrieve(message)
+    retrieved = retrieve(message, document_ids=document_ids or None)
+
+    pinned_names: list[str] | None = None
+    if document_ids:
+        placeholders = ",".join("?" * len(document_ids))
+        pinned_rows = db.execute(
+            f"SELECT filename FROM documents WHERE id IN ({placeholders})",
+            document_ids,
+        ).fetchall()
+        pinned_names = [r["filename"] for r in pinned_rows] or None
 
     citations_payload = [
         {
@@ -788,7 +833,7 @@ def chat_stream(body: dict):
         try:
             stream = client.chat.completions.create(
                 model=CHAT_MODEL,
-                messages=build_messages(history, message, retrieved),
+                messages=build_messages(history, message, retrieved, pinned=pinned_names),
                 stream=True,
             )
             for event in stream:

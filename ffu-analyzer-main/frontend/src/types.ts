@@ -20,6 +20,7 @@ export type ChatMessage = {
   role: 'user' | 'assistant'
   content: string
   citations?: Citation[]
+  taggedDocs?: { id: number; filename: string }[]
 }
 
 export type ViewerTarget = {

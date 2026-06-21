@@ -1,13 +1,24 @@
-import { FormEvent, memo, useEffect, useRef, useState } from 'react'
+import {
+  ChangeEvent,
+  FormEvent,
+  KeyboardEvent,
+  memo,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { streamChat } from '../api'
 import { citedContext } from '../utils/citationContext'
 import { prefetchHighlights } from '../utils/highlightCache'
 import { extractPageText } from '../utils/pdfText'
-import type { ChatMessage, Citation } from '../types'
+import { getDocumentTitle } from '../documentMeta'
+import type { ChatMessage, Citation, DocumentSummary } from '../types'
 import { CitedMarkdown } from './CitedMarkdown'
 
 type Props = {
   hasIndex: boolean
+  documents: DocumentSummary[]
   onOpenCitation: (
     citation: Citation,
     contextText?: string,
@@ -21,11 +32,32 @@ const SUGGESTED_PROMPTS = [
   'Summarize the geotechnical risks.',
 ]
 
-export const Chat = memo(function Chat({ hasIndex, onOpenCitation }: Props) {
+const MENTION_RE = /(?:^|\s)@([^\s@]*)$/
+
+export const Chat = memo(function Chat({ hasIndex, documents, onOpenCitation }: Props) {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [input, setInput] = useState('')
   const [streaming, setStreaming] = useState(false)
+  const [taggedDocs, setTaggedDocs] = useState<DocumentSummary[]>([])
+  const [mention, setMention] = useState<{ query: string } | null>(null)
+  const [mentionIdx, setMentionIdx] = useState(0)
   const bodyRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
+
+  const mentionMatches = useMemo(() => {
+    if (!mention) return []
+    const q = mention.query.toLowerCase()
+    return documents
+      .filter((d) => !taggedDocs.some((t) => t.id === d.id))
+      .filter((d) =>
+        `${d.filename} ${getDocumentTitle(d.filename)}`.toLowerCase().includes(q),
+      )
+      .slice(0, 8)
+  }, [mention, documents, taggedDocs])
+
+  useEffect(() => {
+    setMentionIdx(0)
+  }, [mention?.query])
 
   useEffect(() => {
     if (streaming) return
@@ -55,11 +87,65 @@ export const Chat = memo(function Chat({ hasIndex, onOpenCitation }: Props) {
     }
   }, [messages, streaming])
 
+  const addTag = (doc: DocumentSummary) => {
+    // Strip the trailing "@query" token, preserving a leading space if present.
+    setInput((prev) => prev.replace(MENTION_RE, (full) => (full.startsWith(' ') ? ' ' : '')))
+    setTaggedDocs((prev) => (prev.some((d) => d.id === doc.id) ? prev : [...prev, doc]))
+    setMention(null)
+    inputRef.current?.focus()
+  }
+
+  const removeTag = (id: number) =>
+    setTaggedDocs((prev) => prev.filter((d) => d.id !== id))
+
+  const handleInputChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const value = e.target.value
+    setInput(value)
+    const caret = e.target.selectionStart ?? value.length
+    const match = value.slice(0, caret).match(MENTION_RE)
+    setMention(match ? { query: match[1] } : null)
+  }
+
+  const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (mention && mentionMatches.length > 0) {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault()
+        setMentionIdx((i) => (i + 1) % mentionMatches.length)
+        return
+      }
+      if (e.key === 'ArrowUp') {
+        e.preventDefault()
+        setMentionIdx((i) => (i - 1 + mentionMatches.length) % mentionMatches.length)
+        return
+      }
+      if (e.key === 'Enter' || e.key === 'Tab') {
+        e.preventDefault()
+        addTag(mentionMatches[mentionIdx])
+        return
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        setMention(null)
+        return
+      }
+    }
+    if (e.key === 'Backspace' && input === '' && taggedDocs.length > 0) {
+      setTaggedDocs((prev) => prev.slice(0, -1))
+    }
+  }
+
   const sendMessage = async (text: string) => {
     const trimmed = text.trim()
     if (!trimmed || streaming || !hasIndex) return
     setInput('')
-    const userMessage: ChatMessage = { role: 'user', content: trimmed }
+    setMention(null)
+    const pinned = taggedDocs
+    setTaggedDocs([])
+    const userMessage: ChatMessage = {
+      role: 'user',
+      content: trimmed,
+      taggedDocs: pinned.map((d) => ({ id: d.id, filename: d.filename })),
+    }
     const history = messages.map(({ role, content }) => ({ role, content }))
     setMessages((m) => [
       ...m,
@@ -68,38 +154,44 @@ export const Chat = memo(function Chat({ hasIndex, onOpenCitation }: Props) {
     ])
     setStreaming(true)
     try {
-      await streamChat(trimmed, history, {
-        onCitations: (citations) =>
-          setMessages((m) => {
-            const last = m[m.length - 1]
-            if (last?.role !== 'assistant') return m
-            const updated = [...m]
-            updated[updated.length - 1] = { ...last, citations }
-            return updated
-          }),
-        onToken: (token) =>
-          setMessages((m) => {
-            const last = m[m.length - 1]
-            if (last?.role !== 'assistant') return m
-            const updated = [...m]
-            updated[updated.length - 1] = {
-              ...last,
-              content: last.content + token,
-            }
-            return updated
-          }),
-        onError: (err) =>
-          setMessages((m) => {
-            const last = m[m.length - 1]
-            if (last?.role !== 'assistant') return m
-            const updated = [...m]
-            updated[updated.length - 1] = {
-              ...last,
-              content: (last.content || '') + `\n\n_Error: ${err}_`,
-            }
-            return updated
-          }),
-      })
+      await streamChat(
+        trimmed,
+        history,
+        {
+          onCitations: (citations) =>
+            setMessages((m) => {
+              const last = m[m.length - 1]
+              if (last?.role !== 'assistant') return m
+              const updated = [...m]
+              updated[updated.length - 1] = { ...last, citations }
+              return updated
+            }),
+          onToken: (token) =>
+            setMessages((m) => {
+              const last = m[m.length - 1]
+              if (last?.role !== 'assistant') return m
+              const updated = [...m]
+              updated[updated.length - 1] = {
+                ...last,
+                content: last.content + token,
+              }
+              return updated
+            }),
+          onError: (err) =>
+            setMessages((m) => {
+              const last = m[m.length - 1]
+              if (last?.role !== 'assistant') return m
+              const updated = [...m]
+              updated[updated.length - 1] = {
+                ...last,
+                content: (last.content || '') + `\n\n_Error: ${err}_`,
+              }
+              return updated
+            }),
+        },
+        undefined,
+        pinned.map((d) => d.id),
+      )
     } finally {
       setStreaming(false)
     }
@@ -176,7 +268,18 @@ export const Chat = memo(function Chat({ hasIndex, onOpenCitation }: Props) {
                     }
                   />
                 ) : (
-                  message.content
+                  <>
+                    {message.taggedDocs && message.taggedDocs.length > 0 && (
+                      <div className="msg-tagged-docs">
+                        {message.taggedDocs.map((d) => (
+                          <span key={d.id} className="doc-chip doc-chip-sm" title={d.filename}>
+                            @{getDocumentTitle(d.filename)}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    {message.content}
+                  </>
                 )}
               </div>
               {message.citations && message.citations.length > 0 && (
@@ -211,14 +314,57 @@ export const Chat = memo(function Chat({ hasIndex, onOpenCitation }: Props) {
         )}
       </div>
       <form className="chat-form" onSubmit={send}>
-        <input
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          placeholder={
-            hasIndex ? 'Ask about the FFU documents...' : 'Index documents to enable chat'
-          }
-          disabled={!hasIndex || streaming}
-        />
+        <div className="chat-input-wrap">
+          {taggedDocs.length > 0 && (
+            <div className="tagged-docs">
+              {taggedDocs.map((d) => (
+                <span key={d.id} className="doc-chip" title={d.filename}>
+                  <span className="doc-chip-name">@{getDocumentTitle(d.filename)}</span>
+                  <button
+                    type="button"
+                    className="doc-chip-x"
+                    aria-label={`Remove ${d.filename}`}
+                    onClick={() => removeTag(d.id)}
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+          {mention && mentionMatches.length > 0 && (
+            <ul className="mention-dropdown" role="listbox">
+              {mentionMatches.map((d, i) => (
+                <li
+                  key={d.id}
+                  role="option"
+                  aria-selected={i === mentionIdx}
+                  className={`mention-item${i === mentionIdx ? ' active' : ''}`}
+                  onMouseDown={(e) => {
+                    e.preventDefault()
+                    addTag(d)
+                  }}
+                  onMouseEnter={() => setMentionIdx(i)}
+                >
+                  <span className="mention-name">{getDocumentTitle(d.filename)}</span>
+                  <span className="mention-file">{d.filename}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <input
+            ref={inputRef}
+            value={input}
+            onChange={handleInputChange}
+            onKeyDown={handleKeyDown}
+            placeholder={
+              hasIndex
+                ? 'Ask anything… (@ to attach a doc)'
+                : 'Index documents to enable chat'
+            }
+            disabled={!hasIndex || streaming}
+          />
+        </div>
         <button
           className="btn btn-primary"
           type="submit"

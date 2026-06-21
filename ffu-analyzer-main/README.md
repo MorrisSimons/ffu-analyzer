@@ -25,7 +25,7 @@ I prioritized **trust and verifiable answers** over backend breadth.
 
 - **KFU revision hierarchy** is enforced in the system prompt, not in retrieval ranking. A scope answer can still pull from an original doc instead of KFU 1/2 if the revision chunk doesn't rank highly enough.
 - **Quantity tables** in `10.x` mängdbeskrivningar are extracted as flattened text; precise row/column lookups are unreliable.
-- **Image-based forms** (some KFU pages) depend on pymupdf picture-text fallback.
+- **Image-based forms** (some KFU pages) extract poorly — there is no OCR step. LlamaParse reads the text layer and a pypdf fallback only covers page-count mismatches, so image-only pages yield little usable text.
 - **Memory per query:** all embeddings are loaded into memory on each chat call. Fine at demo scale (~700 chunks).
 
 ## What's next
@@ -95,6 +95,6 @@ Serve the frontend `dist/` behind the same host (or set `BACKEND_URL` when build
 ## Architecture (brief)
 
 ```
-PDF → pymupdf4llm → chunks → embeddings + FTS5 index
+PDF → LlamaParse (markdown, pypdf fallback) → chunks → embeddings + FTS5 index
 Query → hybrid retrieve (cosine + BM25, RRF) → top-K chunks → gpt-4o → streamed answer + citations
 ```

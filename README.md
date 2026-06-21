@@ -70,7 +70,8 @@ I focused on trust over raw accuracy — an answer you can't verify isn't that u
 - **Scalability** — SQLite and in-memory embeddings work fine at demo scale but would need rethinking for a multi-project, multi-user setup.
 
 - Highlighter on the refs when you press them. 
-- Delete function for files.
+- Delete feature for files that you have uploaded 
+
 ---
 
 ## Setup

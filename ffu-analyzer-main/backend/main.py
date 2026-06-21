@@ -2,7 +2,9 @@ import json
 import logging
 import os
 import re
+import shutil
 import sqlite3
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import asynccontextmanager
@@ -51,10 +53,55 @@ EXCEL_VIEWER_MAX_ROWS = 600
 EXCEL_VIEWER_MAX_COLS = 40
 
 client = OpenAI(api_key=_require_env("OPENAI_API_KEY"))
-data_dir = Path(__file__).with_name("data")
-db_path = Path(__file__).with_name("ffu.db")
-db = sqlite3.connect(db_path, check_same_thread=False)
-db.row_factory = sqlite3.Row
+
+
+class ThreadSafeConnection:
+    """Serialize SQLite access across concurrent FastAPI requests."""
+
+    def __init__(self, path: Path) -> None:
+        self._lock = threading.Lock()
+        self._conn = sqlite3.connect(path, check_same_thread=False)
+        self._conn.row_factory = sqlite3.Row
+
+    def execute(self, *args, **kwargs):
+        with self._lock:
+            return self._conn.execute(*args, **kwargs)
+
+    def executescript(self, script: str) -> None:
+        with self._lock:
+            self._conn.executescript(script)
+
+    def commit(self) -> None:
+        with self._lock:
+            self._conn.commit()
+
+    def rollback(self) -> None:
+        with self._lock:
+            self._conn.rollback()
+
+
+def _resolve_storage_paths() -> tuple[Path, Path]:
+    backend_dir = Path(__file__).resolve().parent
+    persist_root = os.environ.get("PERSIST_DIR", "").strip()
+    if persist_root:
+        root = Path(persist_root)
+        root.mkdir(parents=True, exist_ok=True)
+        resolved_data = root / "data"
+        resolved_db = root / "ffu.db"
+        seed_db = backend_dir / "ffu.db"
+        seed_data = backend_dir / "data"
+        if not resolved_db.exists() and seed_db.exists():
+            shutil.copy2(seed_db, resolved_db)
+        if seed_data.is_dir():
+            resolved_data.mkdir(parents=True, exist_ok=True)
+            if not any(resolved_data.iterdir()):
+                shutil.copytree(seed_data, resolved_data, dirs_exist_ok=True)
+        return resolved_data, resolved_db
+    return backend_dir / "data", backend_dir / "ffu.db"
+
+
+data_dir, db_path = _resolve_storage_paths()
+db = ThreadSafeConnection(db_path)
 
 
 def _resolved_embed_dim() -> int:

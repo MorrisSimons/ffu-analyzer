@@ -104,6 +104,29 @@ docker run -p 8000:8000 \
 
 Serve the frontend `dist/` behind the same host (or set `BACKEND_URL` when building). The Vite dev proxy maps `/api` → backend.
 
+## Railway
+
+The app uses **SQLite + FTS5** (not Postgres). On Railway, persistence is a **volume** at `/data`, not a managed database service. Migrating to Railway Postgres would require rewriting search (FTS5 → pgvector/full-text).
+
+1. Deploy from `ffu-analyzer-main/` (include the pre-built index):
+
+```bash
+railway up --no-gitignore --detach -m "Deploy FFU Analyzer"
+```
+
+`--no-gitignore` is required so `backend/ffu.db` and `backend/data/` are uploaded (they are gitignored locally).
+
+2. In the Railway dashboard, set service variables:
+   - `OPENAI_API_KEY`
+   - `LLAMA_CLOUD_API_KEY`
+   - `PERSIST_DIR=/data` (already set if you used the volume below)
+
+3. Attach a volume mounted at `/data` so uploads and the DB survive redeploys.
+
+4. Generate a public domain: `railway domain`
+
+Project created in this session: [ffu-analyzer-main](https://railway.com/project/578323c4-17f3-45f6-8b3d-bcd5c1f0238d) → `https://ffu-analyzer-main-production.up.railway.app` (needs API keys + redeploy with `--no-gitignore` to be fully live).
+
 ## Architecture (brief)
 
 ```

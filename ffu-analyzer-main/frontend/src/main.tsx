@@ -142,9 +142,11 @@ function App() {
     <div className="app">
       <header className="header">
         <div>
-          <h1>FFU Analyzer</h1>
+          <h1>
+            <span className="brand-accent">FFU</span> Analyzer
+          </h1>
           <div className="sub">
-            Cited Q&amp;A over Swedish tender documents
+            Agentisk AI för svenska upphandlingsdokument
           </div>
         </div>
         <div className="header-actions">

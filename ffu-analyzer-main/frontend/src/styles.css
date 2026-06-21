@@ -1,18 +1,23 @@
 :root {
-  --bg: #f5f5f4;
-  --surface: #ffffff;
-  --surface-2: #fafaf9;
-  --border: #e7e5e4;
-  --border-strong: #d6d3d1;
-  --text: #1c1917;
-  --text-muted: #57534e;
-  --accent: #b45309;
-  --accent-soft: #fef3c7;
-  --user-bubble: #1c1917;
-  --user-text: #fafaf9;
+  --bg: #fffaf0;
+  --surface: #fffaf0;
+  --surface-2: #e6e1d7;
+  --border: #dcd6cb;
+  --border-strong: #ccc4b8;
+  --text: #0a142d;
+  --text-muted: #3d4a66;
+  --accent: #ff1e00;
+  --accent-hover: #e01a00;
+  --accent-soft: #ffe8e5;
+  --accent-border: #ffb8ae;
+  --user-bubble: #0a142d;
+  --user-text: #ffffff;
   --assistant-bubble: #ffffff;
-  --error: #b91c1c;
-  --shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 1px 1px rgba(0, 0, 0, 0.03);
+  --error: #ff1e00;
+  --viewer-bg: #0a142d;
+  --radius: 8px;
+  --radius-pill: 999px;
+  --shadow: none;
 }
 
 * {
@@ -26,8 +31,7 @@ body,
   height: 100%;
   background: var(--bg);
   color: var(--text);
-  font-family:
-    "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-family: "Tektur", system-ui, -apple-system, "Segoe UI", sans-serif;
   font-size: 14px;
   line-height: 1.5;
 }
@@ -59,9 +63,13 @@ textarea {
 
 .header h1 {
   margin: 0;
-  font-size: 15px;
+  font-size: 17px;
   font-weight: 600;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
+}
+
+.brand-accent {
+  color: var(--accent);
 }
 
 .header .sub {
@@ -84,9 +92,9 @@ textarea {
   padding: 6px 12px;
   border: 1px solid var(--border-strong);
   background: var(--surface);
-  border-radius: 6px;
+  border-radius: var(--radius);
   font-size: 13px;
-  transition: background 0.15s;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
 }
 
 .btn:hover:not(:disabled) {
@@ -94,13 +102,14 @@ textarea {
 }
 
 .btn-primary {
-  background: var(--text);
+  background: var(--accent);
   color: var(--user-text);
-  border-color: var(--text);
+  border-color: var(--accent);
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: #292524;
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
 }
 
 .btn:disabled {
@@ -208,17 +217,17 @@ textarea {
   align-items: center;
   gap: 6px;
   padding: 5px 11px;
-  border: 1px solid var(--text);
-  border-radius: 6px;
-  background: var(--text);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--accent);
   color: var(--user-text);
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
   transition:
     background 0.15s,
-    transform 0.1s,
-    box-shadow 0.15s;
+    border-color 0.15s,
+    transform 0.1s;
 }
 
 .upload-btn svg {
@@ -226,8 +235,8 @@ textarea {
 }
 
 .upload-btn:hover {
-  background: #292524;
-  box-shadow: var(--shadow);
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
 }
 
 .upload-btn:active {
@@ -305,7 +314,7 @@ textarea {
   align-items: center;
   justify-content: center;
   padding: 20px;
-  background: rgba(28, 25, 23, 0.45);
+  background: rgba(10, 20, 45, 0.55);
   backdrop-filter: blur(2px);
   animation: fade-in 0.15s ease;
 }
@@ -315,8 +324,8 @@ textarea {
   max-width: 440px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 12px;
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+  border-radius: var(--radius);
+  box-shadow: 0 20px 50px rgba(10, 20, 45, 0.2);
   padding: 18px;
   animation: pop-in 0.16s ease;
 }
@@ -342,7 +351,7 @@ textarea {
   height: 28px;
   border: none;
   background: transparent;
-  border-radius: 6px;
+  border-radius: var(--radius);
   font-size: 22px;
   line-height: 1;
   color: var(--text-muted);
@@ -485,7 +494,7 @@ textarea {
   width: 100%;
   padding: 6px 10px;
   border: 1px solid var(--border-strong);
-  border-radius: 6px;
+  border-radius: var(--radius);
   background: var(--surface-2);
 }
 
@@ -574,7 +583,7 @@ textarea {
 }
 
 .doc-type.pdf {
-  color: #b91c1c;
+  color: var(--accent);
 }
 
 .doc-type.excel {
@@ -632,7 +641,7 @@ textarea {
 .prompt-btn {
   padding: 8px 12px;
   border: 1px solid var(--border-strong);
-  border-radius: 6px;
+  border-radius: var(--radius);
   background: var(--surface);
   color: var(--text);
   font-size: 12px;
@@ -653,7 +662,7 @@ textarea {
 
 /* PDF viewer */
 .viewer {
-  background: #292524;
+  background: var(--viewer-bg);
   display: flex;
   flex-direction: column;
 }
@@ -674,7 +683,7 @@ textarea {
 .viewer-empty {
   align-self: center;
   margin: auto;
-  color: #d6d3d1;
+  color: var(--surface-2);
   font-size: 13px;
   text-align: center;
 }
@@ -693,7 +702,7 @@ textarea {
 }
 
 .textLayer span.pdf-text-highlight {
-  background-color: rgba(254, 215, 170, 0.95);
+  background-color: rgba(255, 30, 0, 0.18);
   border-radius: 2px;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
@@ -786,7 +795,7 @@ textarea {
   flex: 1;
   overflow: auto;
   padding: 16px;
-  background: #292524;
+  background: var(--viewer-bg);
 }
 
 .excel-table {
@@ -884,7 +893,7 @@ textarea {
 .message-bubble pre {
   background: var(--surface-2);
   padding: 10px;
-  border-radius: 6px;
+  border-radius: var(--radius);
   overflow-x: auto;
 }
 
@@ -934,8 +943,8 @@ textarea {
   padding: 3px 8px;
   background: var(--accent-soft);
   color: var(--accent);
-  border: 1px solid #fde68a;
-  border-radius: 999px;
+  border: 1px solid var(--accent-border);
+  border-radius: var(--radius-pill);
   font-size: 11px;
   font-weight: 500;
   cursor: pointer;
@@ -945,7 +954,7 @@ textarea {
 }
 
 .citation:hover {
-  background: #fde68a;
+  background: var(--accent-border);
 }
 
 .citation .num {
@@ -1004,8 +1013,8 @@ textarea {
   padding: 2px 4px 2px 8px;
   background: var(--accent-soft);
   color: var(--accent);
-  border: 1px solid #fde68a;
-  border-radius: 999px;
+  border: 1px solid var(--accent-border);
+  border-radius: var(--radius-pill);
   font-size: 11px;
   font-weight: 500;
   max-width: 100%;
@@ -1034,7 +1043,7 @@ textarea {
 }
 
 .doc-chip-x:hover {
-  background: #fde68a;
+  background: var(--accent-border);
 }
 
 .doc-chip-sm {
@@ -1072,7 +1081,7 @@ textarea {
   flex-direction: column;
   gap: 1px;
   padding: 6px 8px;
-  border-radius: 6px;
+  border-radius: var(--radius);
   cursor: pointer;
 }
 
@@ -1100,20 +1109,20 @@ textarea {
 .chat-form input {
   padding: 9px 12px;
   border: 1px solid var(--border-strong);
-  border-radius: 6px;
+  border-radius: var(--radius);
   background: var(--surface-2);
 }
 
 .chat-form input:focus {
   outline: none;
-  border-color: var(--text);
+  border-color: var(--accent);
   background: var(--surface);
 }
 
 .error-banner {
-  background: #fef2f2;
+  background: var(--accent-soft);
   color: var(--error);
-  border-bottom: 1px solid #fecaca;
+  border-bottom: 1px solid var(--accent-border);
   padding: 8px 14px;
   font-size: 12px;
 }
@@ -1140,7 +1149,7 @@ textarea {
 }
 
 .inline-citation:hover {
-  background: #92400e;
+  background: var(--accent-hover);
 }
 
 .cited-markdown .md-link {
@@ -1163,7 +1172,7 @@ textarea {
   flex: 1;
   padding: 6px 10px;
   border: 1px solid transparent;
-  border-radius: 7px;
+  border-radius: var(--radius-pill);
   background: transparent;
   color: var(--text-muted);
   font-size: 12.5px;

@@ -16,9 +16,18 @@ export async function getDocuments(): Promise<DocumentSummary[]> {
 }
 
 export async function getExcelWorkbook(documentId: number): Promise<ExcelWorkbook> {
-  const res = await fetch(`${API}/documents/${documentId}/excel`)
-  if (!res.ok) throw new Error(`Failed to load spreadsheet (${res.status})`)
-  return res.json()
+  let lastStatus = 0
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const res = await fetch(`${API}/documents/${documentId}/excel`)
+    lastStatus = res.status
+    if (res.ok) return res.json()
+    if (attempt === 0 && (res.status === 502 || res.status === 503)) {
+      await new Promise((r) => setTimeout(r, 1200))
+      continue
+    }
+    break
+  }
+  throw new Error(`Failed to load spreadsheet (${lastStatus})`)
 }
 
 export async function getTimeline(): Promise<TimelineEvent[]> {

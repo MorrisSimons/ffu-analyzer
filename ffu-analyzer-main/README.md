@@ -90,7 +90,7 @@ curl -X POST http://127.0.0.1:8000/process
 
 ## Deploy
 
-Ship `backend/ffu.db` and `backend/data/` with the app so evaluators don't wait on embedding.
+Ship `backend/ffu.db`, `backend/data/`, and `backend/data_tagged/` with the app so evaluators don't wait on embedding or date tagging.
 
 Example with Docker:
 
@@ -114,7 +114,7 @@ The app uses **SQLite + FTS5** (not Postgres). On Railway, persistence is a **vo
 railway up --no-gitignore --detach -m "Deploy FFU Analyzer"
 ```
 
-`--no-gitignore` is required so `backend/ffu.db` and `backend/data/` are uploaded (they are gitignored locally).
+`--no-gitignore` is required so `backend/ffu.db`, `backend/data/`, and `backend/data_tagged/` are uploaded (they are gitignored locally). Without `data_tagged/`, the Timeline tab will show "No tagged dates found" even when documents are indexed.
 
 2. In the Railway dashboard, set service variables:
    - `OPENAI_API_KEY`

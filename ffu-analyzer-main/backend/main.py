@@ -80,7 +80,7 @@ class ThreadSafeConnection:
             self._conn.rollback()
 
 
-def _resolve_storage_paths() -> tuple[Path, Path]:
+def _resolve_storage_paths() -> tuple[Path, Path, Path]:
     backend_dir = Path(__file__).resolve().parent
     persist_root = os.environ.get("PERSIST_DIR", "").strip()
     if persist_root:
@@ -88,19 +88,35 @@ def _resolve_storage_paths() -> tuple[Path, Path]:
         root.mkdir(parents=True, exist_ok=True)
         resolved_data = root / "data"
         resolved_db = root / "ffu.db"
+        resolved_tagged = root / "data_tagged"
         seed_db = backend_dir / "ffu.db"
         seed_data = backend_dir / "data"
+        seed_tagged = backend_dir / "data_tagged"
         if not resolved_db.exists() and seed_db.exists():
             shutil.copy2(seed_db, resolved_db)
         if seed_data.is_dir():
             resolved_data.mkdir(parents=True, exist_ok=True)
-            if not any(resolved_data.iterdir()):
-                shutil.copytree(seed_data, resolved_data, dirs_exist_ok=True)
-        return resolved_data, resolved_db
-    return backend_dir / "data", backend_dir / "ffu.db"
+            for src in seed_data.rglob("*"):
+                if not src.is_file():
+                    continue
+                dest = resolved_data / src.relative_to(seed_data)
+                if not dest.exists():
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(src, dest)
+        if seed_tagged.is_dir():
+            resolved_tagged.mkdir(parents=True, exist_ok=True)
+            for src in seed_tagged.rglob("*"):
+                if not src.is_file():
+                    continue
+                dest = resolved_tagged / src.relative_to(seed_tagged)
+                if not dest.exists():
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(src, dest)
+        return resolved_data, resolved_db, resolved_tagged
+    return backend_dir / "data", backend_dir / "ffu.db", backend_dir / "data_tagged"
 
 
-data_dir, db_path = _resolve_storage_paths()
+data_dir, db_path, tagged_dir = _resolve_storage_paths()
 db = ThreadSafeConnection(db_path)
 
 
@@ -115,6 +131,16 @@ def _resolved_embed_dim() -> int:
 
 
 EMBED_DIM = _resolved_embed_dim()
+
+_chunk_matrix_cache: tuple[np.ndarray, list[sqlite3.Row]] | None = None
+_chunk_matrix_db_mtime: float | None = None
+_excel_workbook_cache: dict[str, tuple[float, dict]] = {}
+
+
+def _invalidate_chunk_matrix_cache() -> None:
+    global _chunk_matrix_cache, _chunk_matrix_db_mtime
+    _chunk_matrix_cache = None
+    _chunk_matrix_db_mtime = None
 
 
 def init_db() -> None:
@@ -416,6 +442,7 @@ def write_index(
             )
         rebuild_fts()
         db.commit()
+        _invalidate_chunk_matrix_cache()
     except Exception:
         db.rollback()
         raise
@@ -535,6 +562,18 @@ def upload(files: list[UploadFile] = File(...)):
 
 
 def load_chunk_matrix() -> tuple[np.ndarray, list[sqlite3.Row]]:
+    global _chunk_matrix_cache, _chunk_matrix_db_mtime
+    try:
+        db_mtime = db_path.stat().st_mtime
+    except OSError:
+        db_mtime = None
+    if (
+        _chunk_matrix_cache is not None
+        and _chunk_matrix_db_mtime is not None
+        and db_mtime == _chunk_matrix_db_mtime
+    ):
+        return _chunk_matrix_cache
+
     rows = db.execute(
         """
         SELECT chunks.id, chunks.document_id, chunks.page, chunks.chunk_index,
@@ -546,11 +585,15 @@ def load_chunk_matrix() -> tuple[np.ndarray, list[sqlite3.Row]]:
         """
     ).fetchall()
     if not rows:
-        return np.zeros((0, EMBED_DIM), dtype=np.float32), []
+        _chunk_matrix_cache = (np.zeros((0, EMBED_DIM), dtype=np.float32), [])
+        _chunk_matrix_db_mtime = db_mtime
+        return _chunk_matrix_cache
     matrix = np.stack(
         [np.frombuffer(r["embedding"], dtype=np.float32) for r in rows]
     )
-    return matrix, rows
+    _chunk_matrix_cache = (matrix, rows)
+    _chunk_matrix_db_mtime = db_mtime
+    return _chunk_matrix_cache
 
 
 def keyword_search(query: str, limit: int) -> list[int]:
@@ -734,25 +777,42 @@ def document_excel(doc_id: int):
     if not path.exists():
         raise HTTPException(status_code=404, detail="File missing on disk")
 
+    try:
+        mtime = path.stat().st_mtime
+    except OSError as e:
+        raise HTTPException(status_code=404, detail="File missing on disk") from e
+
+    cache_key = str(path)
+    cached = _excel_workbook_cache.get(cache_key)
+    if cached and cached[0] == mtime:
+        return cached[1]
+
     from openpyxl import load_workbook
 
-    wb = load_workbook(path, data_only=True, read_only=True)
     try:
-        sheets = []
-        for idx, ws in enumerate(wb.worksheets, start=1):
-            rows = _sheet_rows(ws)
-            truncated = len(rows) > EXCEL_VIEWER_MAX_ROWS or any(
-                len(r) > EXCEL_VIEWER_MAX_COLS for r in rows
-            )
-            rows = rows[:EXCEL_VIEWER_MAX_ROWS]
-            width = min(EXCEL_VIEWER_MAX_COLS, max((len(r) for r in rows), default=0))
-            grid = [[r[c] if c < len(r) else "" for c in range(width)] for r in rows]
-            sheets.append(
-                {"name": ws.title, "page": idx, "rows": grid, "truncated": truncated}
-            )
-        return {"filename": row["filename"], "sheets": sheets}
-    finally:
-        wb.close()
+        wb = load_workbook(path, data_only=True, read_only=True)
+        try:
+            sheets = []
+            for idx, ws in enumerate(wb.worksheets, start=1):
+                rows = _sheet_rows(ws)
+                truncated = len(rows) > EXCEL_VIEWER_MAX_ROWS or any(
+                    len(r) > EXCEL_VIEWER_MAX_COLS for r in rows
+                )
+                rows = rows[:EXCEL_VIEWER_MAX_ROWS]
+                width = min(EXCEL_VIEWER_MAX_COLS, max((len(r) for r in rows), default=0))
+                grid = [[r[c] if c < len(r) else "" for c in range(width)] for r in rows]
+                sheets.append(
+                    {"name": ws.title, "page": idx, "rows": grid, "truncated": truncated}
+                )
+            payload = {"filename": row["filename"], "sheets": sheets}
+        finally:
+            wb.close()
+    except Exception as e:
+        logger.exception(f"Failed to parse spreadsheet {path.name}: {e}")
+        raise HTTPException(status_code=500, detail="Could not read spreadsheet") from e
+
+    _excel_workbook_cache[cache_key] = (mtime, payload)
+    return payload
 
 
 @app.get("/chunks/{chunk_id}")
@@ -1127,7 +1187,6 @@ def chat_stream(body: dict):
 # The vision tagger (backend/embed_date_metadata.py) reads every page image and
 # writes the important dates into each PDF's metadata. The tagged copies live in
 # ``data_tagged/``; /timeline just collects what was embedded.
-tagged_dir = Path(__file__).with_name("data_tagged")
 
 _VALID_TAGS = {"Beslut", "Deadline", "Start", "Utredning", "Anbud", "Övrigt"}
 

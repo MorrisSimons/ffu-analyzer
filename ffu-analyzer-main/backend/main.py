@@ -1052,27 +1052,6 @@ def _normalize_for_match(text: str) -> str:
     return text
 
 
-def _span_in_page(span: str, page_text: str) -> bool:
-    if span.strip() and span.strip() in page_text:
-        return True
-    return _normalize_for_match(span) in _normalize_for_match(page_text)
-
-
-# Min cosine similarity (text-embedding-3-small) for the fallback to trust a
-# page sentence as supporting the cited claim. Below this we highlight nothing
-# rather than risk pointing at unrelated text.
-HIGHLIGHT_FALLBACK_MIN_SIM = float(os.environ.get("HIGHLIGHT_FALLBACK_MIN_SIM", "0.55"))
-
-
-def _sentences(text: str) -> list[str]:
-    parts: list[str] = []
-    for sentence in re.split(r"(?<=[.!?])\s+", text):
-        sentence = re.sub(r"\s+", " ", sentence).strip()
-        if len(sentence) >= 25:
-            parts.append(sentence)
-    return parts
-
-
 def _snap_to_corpus(span: str, corpus: str) -> str | None:
     """Return the verbatim corpus slice matching span (handles whitespace drift)."""
     span = span.strip()
@@ -1103,32 +1082,6 @@ def _snap_to_corpus(span: str, corpus: str) -> str | None:
                     best = chunk
                     best_len = len(chunk)
     return best
-
-
-def _fallback_sentence(page_text: str, context: str) -> list[str]:
-    """Pick the page sentence most semantically similar to the cited claim.
-
-    Runs only when the model's verbatim spans fail to snap to the page. Embeds
-    the claim and candidate sentences in one batched call and ranks by cosine
-    similarity, so paraphrases match without a hand-tuned stop-word list.
-    """
-    context = context.strip()
-    if not context or not page_text.strip():
-        return []
-    sentences = _sentences(page_text)
-    if not sentences:
-        return []
-    try:
-        vectors = embed_batch([context, *sentences])
-    except Exception as e:
-        logger.warning(f"Highlight fallback embedding failed: {e}")
-        return []
-    # Vectors are L2-normalized, so the dot product is cosine similarity.
-    scores = vectors[1:] @ vectors[0]
-    best = int(np.argmax(scores))
-    if scores[best] < HIGHLIGHT_FALLBACK_MIN_SIM:
-        return []
-    return [sentences[best]]
 
 
 @app.post("/highlights")
@@ -1197,10 +1150,6 @@ JSON: {{"spans": ["..."]}}"""
         snapped = _snap_to_corpus(span, corpus)
         if snapped:
             valid.append(snapped)
-    if not valid:
-        fallback = _fallback_sentence(corpus, cited)
-        valid = [_snap_to_corpus(s, corpus) or s for s in fallback]
-        valid = [s for s in valid if s and _span_in_page(s, corpus)]
 
     valid = valid[:3]
     return {"spans": valid}

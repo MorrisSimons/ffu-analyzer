@@ -1,0 +1,138 @@
+# Changelog
+
+All notable changes to the FFU Analyzer project.
+
+Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+---
+
+## [Unreleased]
+
+### Added
+- **Chat suggested prompts** — empty-state "Try:" examples are clickable preset
+  buttons that send the question immediately (shown when documents are indexed).
+
+### Planned (out of scope)
+- Re-ranking
+- Semantic chunking (incl. stripping repeated AF title-block headers)
+- Revision hierarchy in retrieval (beyond prompt)
+- `.xlsx` indexing (Anbudsformulär)
+- Table-aware / vision extraction for quantity docs and image-based forms
+- Auth / multi-project
+
+---
+
+## [0.3.0] — 2026-06-21
+
+Assignment-focused finish: trust UI, AI-native briefing, docs, deploy.
+
+### Added
+- **Key Info panel** — `GET /extract` runs targeted hybrid retrievals and returns
+  structured deadline, authority, scope, and risks (cached in SQLite `meta`).
+  Auto-loads on app open; clickable rows jump to source PDF pages.
+- **Inline citation clicks** — `[1]`, `[2]` markers in chat answers are clickable
+  (citation cards already were).
+- **Assignment README** — product story, tradeoffs, known limitations, what's next.
+- **Dockerfile** + production static serving from `frontend/dist`.
+
+### Changed
+- Chat column stacks InfoPanel above Chat.
+- Chunking: hard-cap oversized paragraphs; drop sub-30-char debris fragments.
+
+### Removed
+- Non-streaming `POST /chat` endpoint (frontend uses `/chat/stream` only).
+- Unused `processFfu` frontend API helper.
+
+### Fixed
+- Hardcoded API key removed from README.
+- Extract cache write compatible with existing `meta.updated_at` column.
+
+---
+
+## [0.2.0] — 2026-06-21
+
+Reliability fixes, answer-quality wins, and upload-driven ingestion.
+
+### Added
+- **Hybrid search (semantic + keyword)** — dense vector similarity is now fused
+  with BM25 keyword matching via Reciprocal Rank Fusion, so exact technical
+  codes (e.g. `AMA BCB.11`, `CEC.42`) are retrieved alongside natural-language
+  intent. Implemented with a SQLite FTS5 index (`chunks_fts`, no new
+  dependency); degrades gracefully to pure vector search if FTS is unavailable.
+- **File upload ingestion** — new `POST /upload` endpoint accepts PDFs, saves
+  them to `backend/data/`, and indexes them additively (re-uploading a file
+  refreshes just that document).
+- **Upload UI** in the Documents panel — "Upload PDF" button plus drag-and-drop
+  with a "Drop PDFs to index" overlay.
+- Retry with exponential backoff on embeddings (`APIConnectionError`,
+  `APITimeoutError`, `RateLimitError`) so a transient blip no longer aborts a
+  re-index.
+- Domain-aware system prompt: AMA AF structure (AFB.31 deadline, AFB.5
+  evaluation, AFC requirements) and KFU-supersedes-original rule with explicit
+  conflict flagging.
+
+### Changed
+- `CHAT_MODEL` default `gpt-4o-mini` → `gpt-4o`.
+- Retrieval `TOP_K` 6 → 10.
+- Documents panel header: document count now sits next to the "Documents"
+  title as a badge; the old header "Process FFU" button was removed in favour
+  of upload-driven processing.
+- `process()` refactored into reusable `extract_and_chunk` / `embed_all` /
+  `write_index` helpers (shared with `/upload`).
+
+### Fixed
+- **Failed re-index no longer wipes the working index.** `process()` now
+  extracts and embeds everything *before* any destructive delete, then swaps in
+  a single transaction. Previously an embedding error mid-run left the database
+  with documents but zero chunks (broken chat).
+
+### Dependencies
+- Added `python-multipart` (required by FastAPI for file uploads).
+
+---
+
+## [0.1.0] — 2026-06-21
+
+Initial local setup and first working demo.
+
+### Added
+- OpenAI API key configured in `ffu-analyzer-main/.env`
+- FFU document set (~30 PDFs) placed in `backend/data/`
+- Backend running at `http://127.0.0.1:8000` (`uvicorn main:app --reload`)
+- Frontend running at `http://localhost:5173` (`npm run dev`)
+- Document processing via **Process FFU** — 696 chunks embedded across indexed PDFs
+- Streaming chat with citation cards (`/api/chat/stream`)
+- PDF viewer and document list (baseline layout)
+
+### Changed
+- n/a
+
+### Fixed
+- Chat input unlock — requires indexed documents (`documents.length > 0`); reload page after first Process FFU if input stays disabled
+
+### Notes
+- Python 3.14, Node v22 (README specifies Node 24+)
+- Chat gated until Process FFU completes; placeholder text: *"Process FFU first to enable chat"*
+- `.xlsx` files in `data/` not indexed yet
+- KFU revision hierarchy handled in prompt only, not retrieval
+
+---
+
+## How to update this file
+
+When you ship something, move items from **Unreleased** into a new dated section:
+
+```markdown
+## [0.2.0] — YYYY-MM-DD
+
+### Added
+- ...
+
+### Changed
+- ...
+
+### Fixed
+- ...
+```
+
+Use **Added** for new features, **Changed** for behavior changes, **Fixed** for bugs.

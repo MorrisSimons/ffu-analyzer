@@ -1,0 +1,87 @@
+import type { Citation, DocumentSummary } from './types'
+
+export async function getDocuments(): Promise<DocumentSummary[]> {
+  const res = await fetch('/api/documents')
+  if (!res.ok) throw new Error(`Failed to load documents (${res.status})`)
+  return res.json()
+}
+
+export async function uploadDocuments(files: File[]): Promise<{
+  status: string
+  documents?: number
+  chunks?: number
+  message?: string
+}> {
+  const form = new FormData()
+  for (const file of files) form.append('files', file)
+  const res = await fetch('/api/upload', { method: 'POST', body: form })
+  if (!res.ok) throw new Error(`Upload failed (${res.status})`)
+  return res.json()
+}
+
+export function documentFileUrl(documentId: number): string {
+  return `/api/documents/${documentId}/file`
+}
+
+export async function getChunkContent(chunkId: number): Promise<string | null> {
+  const res = await fetch(`/api/chunks/${chunkId}`)
+  if (!res.ok) return null
+  const data = (await res.json()) as { content?: string }
+  return data.content ?? null
+}
+
+export type StreamEvents = {
+  onCitations?: (citations: Citation[]) => void
+  onToken?: (token: string) => void
+  onDone?: () => void
+  onError?: (err: string) => void
+}
+
+export async function streamChat(
+  message: string,
+  history: { role: 'user' | 'assistant'; content: string }[],
+  handlers: StreamEvents,
+  signal?: AbortSignal,
+): Promise<void> {
+  const res = await fetch('/api/chat/stream', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message, history }),
+    signal,
+  })
+  if (!res.ok || !res.body) {
+    handlers.onError?.(`Chat failed (${res.status})`)
+    return
+  }
+  const reader = res.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  while (true) {
+    const { value, done } = await reader.read()
+    if (done) break
+    buffer += decoder.decode(value, { stream: true })
+    let sep: number
+    while ((sep = buffer.indexOf('\n\n')) !== -1) {
+      const raw = buffer.slice(0, sep)
+      buffer = buffer.slice(sep + 2)
+      const lines = raw.split('\n')
+      let event = 'message'
+      let data = ''
+      for (const line of lines) {
+        if (line.startsWith('event:')) event = line.slice(6).trim()
+        else if (line.startsWith('data:')) data += line.slice(5).trim()
+      }
+      if (!data) continue
+      try {
+        const parsed = JSON.parse(data)
+        if (event === 'citations') handlers.onCitations?.(parsed)
+        else if (event === 'token') handlers.onToken?.(parsed)
+        else if (event === 'error') handlers.onError?.(parsed)
+        else if (event === 'done') handlers.onDone?.()
+      } catch {
+        // ignore parse errors
+      }
+    }
+  }
+  handlers.onDone?.()
+}

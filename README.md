@@ -1,4 +1,5 @@
 # FFU Analyzer
+Time commitment: Approx 8 Hours
 
 Cited Q&A over Swedish construction tender packages. Every answer links to a source page.
 
